@@ -87,6 +87,20 @@ describe('tokens', () => {
   });
 });
 
+describe('app-config', () => {
+  const get = (e: Env) =>
+    handle(new Request('https://api.test/v1/app-config'), e, { fetch, now: () => NOW });
+
+  it('reports no minimum build by default', async () => {
+    expect(await (await get(env())).json()).toEqual({ minBuildAndroid: 0, minBuildIos: 0 });
+  });
+
+  it('reports the configured minimum builds, ignoring junk', async () => {
+    const e = env({ MIN_BUILD_ANDROID: '7', MIN_BUILD_IOS: 'abc' });
+    expect(await (await get(e)).json()).toEqual({ minBuildAndroid: 7, minBuildIos: 0 });
+  });
+});
+
 describe('register', () => {
   it('issues a token and limits installs per IP', async () => {
     const e = env({ IP_DAILY_REGISTRATIONS: '2' });

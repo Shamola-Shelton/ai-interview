@@ -1,6 +1,7 @@
 // HTTP API for the app.
 //
 //   GET  /v1/health
+//   GET  /v1/app-config                                   -> {minBuildAndroid, minBuildIos}
 //   POST /v1/register   {installId}                       -> {token}
 //   POST /v1/chat       {system, user, maxOutputTokens,     -> text/event-stream
 //                        reasoningEffort}   (Bearer token)
@@ -71,6 +72,9 @@ export interface Env {
   APPLE_ISSUER_ID?: string;
   APPLE_KEY_ID?: string;
   APPLE_PRIVATE_KEY?: string;
+  /** Oldest app build allowed to run; older ones are asked to update. */
+  MIN_BUILD_ANDROID?: string;
+  MIN_BUILD_IOS?: string;
   /** Public address of this service, for the legal pages. */
   SUPPORT_EMAIL?: string;
   QUOTA: { idFromName(name: string): any; get(id: any): QuotaStub };
@@ -127,6 +131,13 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
   const { pathname } = new URL(request.url);
   if (request.method === 'GET' && pathname === '/v1/health') {
     return json(200, { ok: true, providers: attemptChain(env).length > 0 });
+  }
+  if (request.method === 'GET' && pathname === '/v1/app-config') {
+    const build = (v?: string) => Math.max(0, Math.floor(Number(v) || 0));
+    return json(200, {
+      minBuildAndroid: build(env.MIN_BUILD_ANDROID),
+      minBuildIos: build(env.MIN_BUILD_IOS),
+    });
   }
   if (request.method === 'GET' && (pathname === '/legal/terms' || pathname === '/legal/privacy')) {
     return new Response(

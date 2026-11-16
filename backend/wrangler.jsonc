@@ -39,6 +39,9 @@
     // "true": AI answers need free time or premium. Keep "false" until the
     // app that sends practice heartbeats is installed everywhere.
     "ENFORCE_USAGE": "false",
+    // Force update: app builds below these numbers must update. 0 = off.
+    "MIN_BUILD_ANDROID": "0",
+    "MIN_BUILD_IOS": "0",
     "PLAY_PACKAGE_NAME": "com.shelnova.aiinterview",
     "PLAY_PRODUCT_IDS": "premium_monthly,premium_yearly",
     // The same two product ids are used in the App Store.
