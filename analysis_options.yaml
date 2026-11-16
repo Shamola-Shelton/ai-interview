@@ -1,0 +1,26 @@
+include: package:very_good_analysis/analysis_options.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+    - "**/*.g.dart"
+  language:
+    strict-casts: true
+    strict-raw-types: true
+
+linter:
+  rules:
+    # Public API docs are useful for the swappable pipeline interfaces,
+    # but not required on every UI widget.
+    public_member_api_docs: false
+    lines_longer_than_80_chars: false
+    # These two made `dart fix` add src/ imports and doc-only imports.
+    specify_nonobvious_property_types: false
+    comment_references: false
+    use_late_for_private_fields_and_variables: false
+    async_return_with_no_await: false
+    unnecessary_type_name_in_constructor: false
+    avoid_slow_async_io: false
+    avoid_types_on_closure_parameters: false

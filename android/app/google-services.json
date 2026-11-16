@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "532429884062",
+    "project_id": "aiinterview-shelnova",
+    "storage_bucket": "aiinterview-shelnova.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:532429884062:android:929dbe2c3c20501f09498f",
+        "android_client_info": {
+          "package_name": "com.shelnova.aiinterview"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBWuo-rLX2tP11cdJw6s1SlcSEpUlhPsJk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

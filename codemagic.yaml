@@ -1,0 +1,113 @@
+# Codemagic CI/CD. Setup steps are in docs/ios-codemagic-setup.md.
+#
+#   checks       runs the analyzer and the tests on every push (cheap, Linux)
+#   ios-release  builds, signs and sends the app to TestFlight when you push a
+#                tag such as v1.0.0, or when you start it by hand
+#
+# Values marked TODO are the ones only you know.
+
+definitions:
+  flutter_setup: &flutter_setup
+    flutter: stable
+  backend_url: &backend_url
+    BACKEND_URL: "https://ai-interview-api.shamolashelton.workers.dev"
+
+workflows:
+  checks:
+    name: Analyze and test
+    instance_type: linux_x2
+    max_build_duration: 30
+    environment:
+      <<: *flutter_setup
+      vars:
+        <<: *backend_url
+    triggering:
+      events:
+        - push
+        - pull_request
+      branch_patterns:
+        - pattern: "*"
+          include: true
+    scripts:
+      - name: Get Flutter packages
+        script: flutter pub get
+      - name: Analyze
+        script: flutter analyze
+      - name: Test
+        script: flutter test
+    artifacts:
+      - build/**/*.log
+
+  ios-release:
+    name: iOS release (TestFlight)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      # The App Store Connect API key you add in Codemagic under
+      # Teams > Integrations. Use the name you gave it there.
+      app_store_connect: codemagic
+    environment:
+      <<: *flutter_setup
+      xcode: latest
+      cocoapods: default
+      vars:
+        <<: *backend_url
+        BUNDLE_ID: "com.shelnova.aiinterview"
+        # TODO: the numeric "Apple ID" of the app, shown in App Store Connect
+        # under App Information once you have created the app record.
+        APP_STORE_APPLE_ID: 0000000000
+        # Version shown to users. The build number is set automatically.
+        BUILD_NAME: "1.0.0"
+    ios_signing:
+      distribution_type: app_store
+      bundle_identifier: com.shelnova.aiinterview
+    triggering:
+      events:
+        - tag
+      tag_patterns:
+        - pattern: "v*"
+          include: true
+    scripts:
+      - name: Get Flutter packages
+        script: flutter pub get
+      - name: Analyze and test
+        script: |
+          flutter analyze
+          flutter test
+      - name: Install CocoaPods dependencies
+        script: |
+          # Plugins that do not use Swift Package Manager need their pods.
+          if [ -f ios/Podfile ]; then
+            cd ios && pod install && cd ..
+          fi
+      - name: Set up code signing on the Xcode project
+        script: xcode-project use-profiles
+      - name: Build the IPA
+        script: |
+          BUILD_NUMBER=$(($(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID") + 1))
+          flutter build ipa --release \
+            --build-name="$BUILD_NAME" \
+            --build-number="$BUILD_NUMBER" \
+            --export-options-plist=/Users/builder/export_options.plist \
+            --dart-define=BACKEND_URL="$BACKEND_URL"
+      - name: Upload debug symbols to Firebase Crashlytics
+        ignore_failure: true
+        script: |
+          # Lets crash reports show readable stack traces.
+          UPLOAD=$(find ios/Pods build "$HOME/Library/Developer/Xcode/DerivedData" \
+            -name upload-symbols -path "*Crashlytics*" -print -quit 2>/dev/null)
+          if [ -z "$UPLOAD" ]; then echo "upload-symbols not found; skipping"; exit 0; fi
+          "$UPLOAD" -gsp ios/Runner/GoogleService-Info.plist -p ios \
+            build/ios/archive/Runner.xcarchive/dSYMs
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - build/ios/archive/Runner.xcarchive/dSYMs/**
+      - /tmp/xcodebuild_logs/*.log
+      - flutter_drive.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        # Send each build to TestFlight. Submitting to App Review stays a
+        # manual step in App Store Connect.
+        submit_to_testflight: true
+        submit_to_app_store: false

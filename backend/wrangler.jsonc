@@ -1,0 +1,47 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ai-interview-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "observability": { "enabled": true },
+  "durable_objects": {
+    "bindings": [
+      { "name": "QUOTA", "class_name": "Quota" },
+      { "name": "ACCOUNT", "class_name": "Account" },
+      { "name": "TOKEN_OWNER", "class_name": "TokenOwner" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Quota"] },
+    { "tag": "v2", "new_sqlite_classes": ["Account", "TokenOwner"] }
+  ],
+  // Secrets are NOT set here. Set them with:
+  //   npx wrangler secret put TOKEN_SECRET
+  //   npx wrangler secret put GEMINI_API_KEY
+  //   npx wrangler secret put GROQ_API_KEY
+  //   npx wrangler secret put GOOGLE_PLAY_SERVICE_ACCOUNT_JSON  (see docs/play-billing-setup.md)
+  // For `wrangler dev`, put the same names in backend/.dev.vars (git-ignored).
+  "vars": {
+    // Providers tried in order; one without a key is skipped. Gemini is off
+    // for now; use "gemini,groq" once a working Gemini key is added.
+    "PROVIDER_ORDER": "groq",
+    // Model-answer and coaching calls per install per UTC day.
+    "DEVICE_DAILY_LIMIT": "150",
+    // Burst guard per install.
+    "DEVICE_MINUTE_LIMIT": "15",
+    // New installs per IP address per UTC day. Kept generous because mobile
+    // carriers share one IP across many phones.
+    "IP_DAILY_REGISTRATIONS": "50",
+    // Circuit breaker across all users, to protect the shared keys.
+    "GLOBAL_DAILY_LIMIT": "20000",
+    // Free practice per day, in seconds, counted while a practice screen is open.
+    "FREE_DAILY_SECONDS": "300",
+    // "true": AI answers need free time or premium. Keep "false" until the
+    // app that sends practice heartbeats is installed everywhere.
+    "ENFORCE_USAGE": "false",
+    "PLAY_PACKAGE_NAME": "com.shelnova.aiinterview",
+    "PLAY_PRODUCT_IDS": "premium_monthly,premium_yearly",
+    // The same two product ids are used in the App Store.
+    "APPLE_BUNDLE_ID": "com.shelnova.aiinterview"
+  }
+}

@@ -1,0 +1,956 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:ai_interview/audio/chime.dart';
+import 'package:ai_interview/billing/usage_client.dart';
+import 'package:ai_interview/detection/question_detector.dart';
+import 'package:ai_interview/llm/context_budget.dart';
+import 'package:ai_interview/llm/grounding.dart';
+import 'package:ai_interview/llm/llm_client.dart';
+import 'package:ai_interview/llm/prompt_builder.dart';
+import 'package:ai_interview/session/listening_pipeline.dart';
+import 'package:ai_interview/session/practice_meter.dart';
+import 'package:ai_interview/session/session_state.dart';
+import 'package:ai_interview/session/speech_metrics.dart';
+import 'package:ai_interview/session/turn_assigner.dart';
+import 'package:ai_interview/storage/database.dart';
+import 'package:crypto/crypto.dart';
+
+class SessionConfig {
+  const new({
+    required this.profileId,
+    required this.jobId,
+    required this.mode,
+    required this.input,
+    required this.questionCap,
+    this.responseStyle = ResponseStyle.short,
+    this.customInstructions = '',
+    this.cvOnly = false,
+    this.startFullScreen = false,
+    this.buildStoryBank = false,
+    this.silenceWindow = const Duration(milliseconds: 1200),
+    this.answerEndSilence = const Duration(seconds: 3),
+  });
+
+  final int profileId;
+  final int? jobId;
+  final PracticeMode mode;
+  final InputKind input;
+  final int questionCap;
+  final ResponseStyle responseStyle;
+  final String customInstructions;
+
+  /// Every claim must come from the CV and notes. Off by default: the AI may
+  /// invent believable details so the candidate gets the strongest answer.
+  final bool cvOnly;
+  final bool startFullScreen;
+
+  /// Mode 2: extract a story bank from the CV in the background at start
+  /// (cached per CV + job description, so usually free after the first
+  /// session).
+  final bool buildStoryBank;
+
+  /// Silence that closes one utterance (VAD segmentation).
+  final Duration silenceWindow;
+
+  /// Silence that ends the user's answer turn.
+  final Duration answerEndSilence;
+}
+
+typedef PipelineFactory = Future<ListeningPipeline> Function(
+  void Function(String status) onStatus,
+);
+
+typedef WakelockSetter = Future<void> Function({required bool enabled});
+
+typedef LlmClientFactory = LlmClient Function(
+  void Function(String model) onFallback,
+);
+
+/// Runs one practice session. Mode 1 and Mode 2 share the listening
+/// pipeline; only prompts and the UI flow differ.
+class SessionEngine implements SessionActions {
+  new({
+    required this.config,
+    required this.db,
+    required LlmClientFactory llmFactory,
+    required this.onChange,
+    this.detector = const RuleBasedQuestionDetector(),
+    this.cue,
+    this.pipelineFactory,
+    this.setWakelock,
+    this.budget = const ContextBudget(),
+    this.usage,
+  }) : _state = SessionViewState(
+         mode: config.mode,
+         input: config.input,
+         questionCap: config.questionCap,
+         responseStyle: config.responseStyle,
+       ) {
+    _llm = llmFactory(
+      (_) => _set(
+        _state.copyWith(notice: 'The main AI was busy; the backup answered.'),
+      ),
+    );
+    _turns = TurnAssigner(answerEndSilence: config.answerEndSilence);
+  }
+
+  final SessionConfig config;
+  final AppDatabase db;
+  final QuestionDetector detector;
+  final TurnCue? cue;
+  final PipelineFactory? pipelineFactory;
+  final WakelockSetter? setWakelock;
+  final ContextBudget budget;
+  final void Function(SessionViewState) onChange;
+
+  /// Counts the free practice time. Null in tests and when not metered.
+  final UsageClient? usage;
+  PracticeMeter? _meter;
+  Future<void>? _meterReady;
+
+  late final LlmClient _llm;
+  late final TurnAssigner _turns;
+  SessionViewState _state;
+  SessionViewState get state => _state;
+
+  int? _sessionId;
+  int? get sessionId => _sessionId;
+  PromptBuilder? _prompts;
+  ListeningPipeline? _pipeline;
+  StreamSubscription<PipelineEvent>? _pipelineSub;
+  StreamSubscription<String>? _llmSub;
+  int? _questionId;
+  final _answerParts = <String>[];
+  Duration? _answerFirstStart;
+  Duration? _answerLastEnd;
+  final _typedClock = Stopwatch();
+  String? _previousAnswer;
+  Future<void> Function()? _retryLlm;
+  bool _ended = false;
+  int _listeningLineStart = 0;
+
+  static const _maxLines = 40;
+
+  // ---------------------------------------------------------------- start
+
+  Future<void> start() async {
+    final profile = await db.getProfile(config.profileId);
+    if (profile == null) throw StateError('Profile not found');
+    final docs = await db.getDocuments(config.profileId);
+    final job = config.jobId == null ? null : await db.getJob(config.jobId!);
+    final sources = [
+      for (final d in docs)
+        SourceDocument(title: d.title, kind: d.kind, body: d.body),
+    ];
+    _materials = [for (final d in sources) d.body, job?.body ?? ''].join('\n');
+    final context = budget.apply(
+      documents: sources,
+      jobDescription: job?.body ?? '',
+    );
+    _prompts = PromptBuilder(
+      candidateName: profile.name,
+      targetRole: profile.targetRole,
+      context: context,
+      responseStyle: config.responseStyle,
+      customInstructions: config.customInstructions,
+      fullDocuments: sources,
+      cvOnly: config.cvOnly,
+    );
+    _sessionId = await db.createSession(
+      profileId: config.profileId,
+      jobDescriptionId: config.jobId,
+      mode: config.mode.name,
+      input: config.input.name,
+      questionCap: config.questionCap,
+    );
+    if (sources.isEmpty) {
+      _set(
+        _state.copyWith(
+          notice:
+              config.cvOnly
+                  ? 'No CV or notes in this profile, so answers stay general. '
+                        'Add your CV in Profiles for answers about your own '
+                        'experience.'
+                  : 'No CV in this profile, so answers use an invented '
+                        'background. Add your CV in Profiles to use your real '
+                        'experience.',
+        ),
+      );
+    } else if (context.anyExcerpted) {
+      _set(
+        _state.copyWith(
+          notice:
+              'Your documents are long, so only the parts most relevant to '
+              'the job description are sent.',
+        ),
+      );
+    }
+    // Free practice time is counted from here. The backend only answers
+    // while heartbeats come in, so the first one goes out before any request.
+    final usage = this.usage;
+    if (usage != null) {
+      _meter = PracticeMeter(usage, onChange: _onMeter);
+      _meterReady = _meter!.start();
+    }
+    // Inventing mode builds a bank even with no CV: it is what keeps the
+    // invented background consistent from one answer to the next.
+    if (config.buildStoryBank &&
+        config.mode == PracticeMode.model &&
+        (sources.isNotEmpty || !config.cvOnly)) {
+      unawaited(_prepareStoryBank());
+    }
+
+    final factory = pipelineFactory;
+    if (config.input == InputKind.mic && factory != null) {
+      _set(_state.copyWith(phase: SessionPhase.preparing, status: 'Starting…'));
+      try {
+        final pipeline = await factory(
+          (status) => _set(_state.copyWith(status: status)),
+        );
+        if (_ended) {
+          await pipeline.dispose();
+          return;
+        }
+        _pipeline = pipeline;
+        _pipelineSub = pipeline.events.listen(_onPipelineEvent);
+        await pipeline.start();
+        await setWakelock?.call(enabled: true);
+      } on Object catch (e) {
+        await _pipeline?.dispose();
+        _pipeline = null;
+        _set(_state.copyWith(audioUnavailable: e.toString()));
+      }
+    }
+    _set(_state.copyWith(phase: SessionPhase.listening, status: ''));
+  }
+
+  // ------------------------------------------------------------- pipeline
+
+  void _onPipelineEvent(PipelineEvent e) {
+    if (_ended) return;
+    switch (e) {
+      case PipelineTick():
+        _onTick(e);
+      case PipelinePartial(:final text):
+        _set(_state.copyWith(livePartial: text));
+      case PipelineSpeechStarted(:final at):
+        _turns.onSpeechStarted(at);
+      case PipelineTranscript():
+        unawaited(_onTranscript(e));
+      case PipelineFailure(:final error):
+        _set(_state.copyWith(error: 'Transcription error: $error'));
+      case PipelineRecovered(:final reason):
+        _set(
+          _state.copyWith(
+            livePartial: '',
+            clearError: true,
+            notice: reason == 'manual'
+                ? 'Microphone and speech recognition restarted.'
+                : 'Listening was restarted automatically ($reason).',
+          ),
+        );
+      case PipelineFinished():
+        break;
+    }
+  }
+
+  /// Restarts the mic and speech recognizer (when transcription stalls).
+  @override
+  Future<void> restartListening() async {
+    final pipeline = _pipeline;
+    if (pipeline == null) return;
+    _set(_state.copyWith(status: 'Restarting microphone…'));
+    await pipeline.restart();
+    if (_state.phase == SessionPhase.listening) pipeline.resetListening();
+    _set(_state.copyWith(status: ''));
+  }
+
+  void _onTick(PipelineTick t) {
+    if (_state.phase != SessionPhase.userTurn) {
+      if ((t.levelDb - _state.levelDb).abs() > 3) {
+        _set(_state.copyWith(levelDb: t.levelDb));
+      }
+      return;
+    }
+    final start = _turns.turnStart ?? t.now;
+    final reason = _turns.tick(
+      now: t.now,
+      inSpeech: t.inSpeech,
+      lastSpeechEnd: t.lastSpeechEnd,
+    );
+    _set(_state.copyWith(levelDb: t.levelDb, turnElapsed: t.now - start));
+    if (reason != null) unawaited(_endTurn(reason));
+  }
+
+  Future<void> _onTranscript(PipelineTranscript t) async {
+    final speaker = _turns.assign(t.start);
+    // Update in-memory state first: "I'm done" must see the last words even
+    // if the database write is still in flight.
+    final lines = [..._state.lines, TranscriptLine(speaker, t.text, t.start)];
+    if (lines.length > _maxLines) {
+      lines.removeRange(0, lines.length - _maxLines);
+    }
+    _saveTranscript(speaker, t);
+
+    final answering =
+        _state.phase == SessionPhase.userTurn ||
+        _state.phase == SessionPhase.finishing;
+    if (speaker == Speaker.user && answering) {
+      _answerParts.add(t.text);
+      _answerFirstStart ??= t.start;
+      _answerLastEnd = t.end;
+      _set(
+        _state.copyWith(
+          lines: lines,
+          livePartial: '',
+          answerText: _answerParts.join(' '),
+        ),
+      );
+      return;
+    }
+    _set(_state.copyWith(lines: lines, livePartial: ''));
+
+    if (speaker == Speaker.interviewer &&
+        _state.phase == SessionPhase.listening) {
+      var found = detector.detect(t.text);
+      if (found == null &&
+          lines.length >= 2 &&
+          _listeningLineStart < lines.length - 1) {
+        // If the interviewer paused briefly mid-question, combine with the
+        // preceding interviewer segment from this listening window.
+        final prev = lines[lines.length - 2];
+        if (prev.speaker == Speaker.interviewer &&
+            (t.start - prev.start) <= const Duration(seconds: 6)) {
+          found = detector.detect('${prev.text} ${t.text}');
+        }
+      }
+      if (found != null) await _handleQuestion(found.text, 'detected');
+    }
+  }
+
+  final _writes = <Future<void>>[];
+
+  void _saveTranscript(Speaker speaker, PipelineTranscript t) {
+    final sessionId = _sessionId;
+    if (sessionId == null) return;
+    final write = db.addTranscriptSegment(
+      sessionId: sessionId,
+      speaker: speaker.name,
+      body: t.text,
+      startMs: t.start.inMilliseconds,
+      endMs: t.end.inMilliseconds,
+    );
+    _writes.add(write);
+    unawaited(write.whenComplete(() => _writes.remove(write)));
+  }
+
+  // ------------------------------------------------------------ questions
+
+  /// Typed question entry (text practice, or when detection misses).
+  @override
+  Future<void> submitTypedQuestion(String text) async {
+    if (text.trim().isEmpty) return;
+    await _handleQuestion(text.trim(), 'typed');
+  }
+
+  /// "Treat as question": uses [text], any live partial words still being
+  /// spoken, or the latest interviewer line.
+  @override
+  Future<void> treatAsQuestion([String? text]) async {
+    if (text == null && _state.livePartial.trim().isNotEmpty) {
+      final live = _state.livePartial.trim();
+      await _pipeline?.finalizeNow();
+      await Future<void>.delayed(Duration.zero);
+      final latest = _state.lines
+          .where((l) => l.speaker == Speaker.interviewer)
+          .lastOrNull
+          ?.text;
+      final chosen = (latest != null && latest.trim().isNotEmpty)
+          ? latest
+          : live;
+      await _handleQuestion(chosen, 'manual');
+      return;
+    }
+    final chosen =
+        text ??
+        _state.lines
+            .where((l) => l.speaker == Speaker.interviewer)
+            .lastOrNull
+            ?.text;
+    if (chosen == null) {
+      _set(
+        _state.copyWith(
+          notice: 'Nothing transcribed yet. Type the question instead.',
+        ),
+      );
+      return;
+    }
+    await _handleQuestion(chosen, 'manual');
+  }
+
+  Future<void> _handleQuestion(String text, String source) async {
+    final phase = _state.phase;
+    if (phase != SessionPhase.listening &&
+        phase != SessionPhase.modelAnswerReady &&
+        phase != SessionPhase.review) {
+      return;
+    }
+    if (_state.capReached) {
+      _set(
+        _state.copyWith(
+          notice:
+              'Question cap reached (${_state.questionCap}). End the session '
+              'or raise the cap in Settings.',
+        ),
+      );
+      return;
+    }
+    await _cancelLlm();
+    _questionId = await db.addQuestion(
+      sessionId: _sessionId!,
+      body: text,
+      source: source,
+    );
+    _previousAnswer = null;
+    _questionFromSpeech = source != 'typed';
+    _set(
+      SessionViewState(
+        mode: _state.mode,
+        input: _state.input,
+        questionCap: _state.questionCap,
+        responseStyle: _state.responseStyle,
+        phase: _state.phase,
+        lines: _state.lines,
+        question: text,
+        llmCalls: _state.llmCalls,
+        questionsAsked: _state.questionsAsked + 1,
+        reviewItems: _state.reviewItems,
+        audioUnavailable: _state.audioUnavailable,
+        notice: _state.notice,
+        freeSecondsLeft: _state.freeSecondsLeft,
+        premium: _state.premium,
+        paywall: _state.paywall,
+      ),
+    );
+    if (config.mode == PracticeMode.coach) {
+      await _beginAnswer();
+    } else {
+      await _generateModelAnswer();
+    }
+  }
+
+  // ---------------------------------------------------------- model answer
+
+  String? _recentInterviewerContext() {
+    final interviewerLines = _state.lines
+        .where((l) => l.speaker == Speaker.interviewer)
+        .toList();
+    if (interviewerLines.isEmpty) return null;
+    final recent = interviewerLines.length <= 2
+        ? interviewerLines
+        : interviewerLines.sublist(interviewerLines.length - 2);
+    return recent
+        .map((l) => l.text.trim())
+        .where((t) => t.isNotEmpty)
+        .join(' ');
+  }
+
+  bool _questionFromSpeech = false;
+  String _storyBank = '';
+
+  /// Everything an answer may repeat figures from: documents and job text.
+  String _materials = '';
+
+  /// Key for the cached story bank: changes whenever the CV, notes, job
+  /// description or custom rules change.
+  String get _storyBankKey =>
+      'storyBank:${sha256.convert(utf8.encode(_prompts!.cachedPrefix))}';
+
+  Future<void> _prepareStoryBank() async {
+    final key = _storyBankKey;
+    final cached = await db.readSetting(key);
+    if (cached != null && cached.trim().isNotEmpty) {
+      _storyBank = cached;
+      return;
+    }
+    final calls = _state.llmCalls + 1;
+    _set(_state.copyWith(llmCalls: calls));
+    await db.setSessionLlmCalls(_sessionId!, calls);
+    await _meterReady;
+    try {
+      final text = tidyLengthCut(
+        await _llm.stream(_prompts!.storyBank()).join(),
+      ).trim();
+      if (text.isEmpty || _ended) return;
+      _storyBank = text;
+      await db.writeSetting(key, text);
+    } on Object {
+      // Optional: answers still work from the CV alone.
+    }
+  }
+
+  Future<void> _generateModelAnswer({AnswerRefinement? refinement}) async {
+    final question = _state.question;
+    if (question == null) return;
+    final previous = refinement == null ? null : _state.modelAnswer;
+    _pipeline?.transcribing = false;
+    _set(
+      _state.copyWith(
+        phase: SessionPhase.generatingModelAnswer,
+        modelAnswer: '',
+        answerSaved: false,
+        modelAnswerVisible: true,
+        clearError: true,
+        canRetryLlm: false,
+      ),
+    );
+    final buffer = StringBuffer();
+    final fromSpeech = _questionFromSpeech && _state.heardQuestion == null;
+    final interviewerContext = _recentInterviewerContext();
+    var answer = '';
+    var unsupported = <String>[];
+    // One pass, plus one rewrite if the answer states figures that are not
+    // in the candidate's materials (models invent them however firmly the
+    // prompt forbids it).
+    for (var pass = 0; pass < 2; pass++) {
+      buffer.clear();
+      final ok = await _runLlm(
+        _prompts!.modelAnswer(
+          question,
+          style: _state.responseStyle,
+          interviewerContext: interviewerContext,
+          history: _state.reviewItems,
+          storyBank: _storyBank,
+          fromSpeech: fromSpeech && pass == 0,
+          refinement: refinement,
+          previousAnswer: pass == 0 ? previous : answer,
+          unsupported: unsupported,
+        ),
+        (delta) {
+          buffer.write(delta);
+          final split = PromptBuilder.splitHeard(tidyLengthCut('$buffer'));
+          _set(
+            _state.copyWith(
+              modelAnswer: split.body,
+              heardQuestion: split.heard == null
+                  ? _state.heardQuestion
+                  : _heardIfDifferent(split.heard, question),
+            ),
+          );
+        },
+        retry: () => _generateModelAnswer(refinement: refinement),
+      );
+      if (_ended || ok == null) return;
+      if (!ok) {
+        _set(_state.copyWith(phase: SessionPhase.modelAnswerReady));
+        return;
+      }
+      final text = PromptBuilder.splitHeard(
+        tidyLengthCut(buffer.toString()),
+      ).body.trim();
+      // A rewrite that came back empty keeps the first answer.
+      if (pass == 1 && text.isEmpty) break;
+      answer = text;
+      if (pass == 1) break;
+      // Only strict mode checks figures against the CV. Otherwise inventing
+      // is the point, and small talk may always improvise.
+      unsupported = !config.cvOnly || PromptBuilder.isSmallTalk(question)
+          ? const []
+          : Grounding.unsupported(
+              answer,
+              known: '$_materials\n$question\n${interviewerContext ?? ''}',
+            );
+      if (unsupported.isEmpty) break;
+    }
+    final attemptNo = _state.attemptNo + 1;
+    final write = db.addAttempt(
+      questionId: _questionId!,
+      attemptNo: attemptNo,
+      modelAnswer: answer,
+    );
+    _writes.add(write);
+    unawaited(write.whenComplete(() => _writes.remove(write)));
+    await write;
+    if (_ended) return;
+    final item = QuestionReviewItem(question: question, modelAnswer: answer);
+    final updatedItems = [..._state.reviewItems];
+    if (attemptNo > 1 &&
+        updatedItems.isNotEmpty &&
+        updatedItems.last.question == question) {
+      updatedItems[updatedItems.length - 1] = item;
+    } else {
+      updatedItems.add(item);
+    }
+    _set(
+      _state.copyWith(
+        phase: SessionPhase.modelAnswerReady,
+        attemptNo: attemptNo,
+        modelAnswer: answer,
+        reviewItems: updatedItems,
+      ),
+    );
+  }
+
+  static String? _heardIfDifferent(String? heard, String question) {
+    if (heard == null) return null;
+    String norm(String s) =>
+        s.toLowerCase().replaceAll(RegExp('[^a-z0-9 ]'), '').trim();
+    return norm(heard) == norm(question) ? null : heard;
+  }
+
+  @override
+  Future<void> refineModelAnswer(AnswerRefinement refinement) async {
+    if (config.mode != PracticeMode.model ||
+        _state.phase != SessionPhase.modelAnswerReady ||
+        _state.modelAnswer.trim().isEmpty) {
+      return;
+    }
+    await _generateModelAnswer(refinement: refinement);
+  }
+
+  @override
+  Future<void> saveModelAnswer() async {
+    final question = _state.heardQuestion ?? _state.question;
+    final answer = _state.modelAnswer.trim();
+    if (question == null || answer.isEmpty || _state.answerSaved) return;
+    await db.addSavedAnswer(
+      profileId: config.profileId,
+      jobDescriptionId: config.jobId,
+      question: question,
+      answer: answer,
+    );
+    _set(_state.copyWith(answerSaved: true));
+  }
+
+  @override
+  void toggleModelAnswer() =>
+      _set(_state.copyWith(modelAnswerVisible: !_state.modelAnswerVisible));
+
+  @override
+  void setResponseStyle(ResponseStyle style) =>
+      _set(_state.copyWith(responseStyle: style));
+
+  // ------------------------------------------------------------ answering
+
+  Future<void> _beginAnswer() async {
+    _answerParts.clear();
+    _answerFirstStart = null;
+    _answerLastEnd = null;
+    _set(
+      _state.copyWith(
+        phase: SessionPhase.userTurn,
+        attemptNo: _state.attemptNo + 1,
+        answerText: '',
+        output: '',
+        turnElapsed: Duration.zero,
+        clearError: true,
+        canRetryLlm: false,
+      ),
+    );
+    final pipeline = _pipeline;
+    if (pipeline != null) {
+      const guard = Duration(milliseconds: 150);
+      pipeline
+        ..suppressFor(ChimeCue.duration + guard)
+        ..transcribing = true;
+      _turns.beginUserTurn(pipeline.now + ChimeCue.duration + guard);
+      await cue?.play();
+    } else {
+      _typedClock
+        ..reset()
+        ..start();
+      await cue?.play();
+    }
+  }
+
+  /// Manual "I'm done" while answering by voice.
+  @override
+  Future<void> finishAnswer() => _endTurn(TurnEndReason.silence);
+
+  Future<void> _endTurn(TurnEndReason reason) async {
+    if (_state.phase != SessionPhase.userTurn) return;
+    _set(_state.copyWith(phase: SessionPhase.finishing));
+    final pipeline = _pipeline;
+    if (pipeline != null) {
+      // Flush words still in progress. The turn must stay open until they
+      // arrive, or they would be attributed to the interviewer.
+      await pipeline.finalizeNow();
+      // Let queued transcript events reach _onTranscript.
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      pipeline.transcribing = false;
+    }
+    _turns.endUserTurn();
+    if (_ended) return;
+    final answer = _answerParts.join(' ').trim();
+    if (answer.isEmpty) {
+      _set(
+        _state.copyWith(
+          phase: SessionPhase.review,
+          attemptNo: _state.attemptNo - 1,
+          error: reason == TurnEndReason.noAnswer
+              ? "I didn't hear an answer. Tap Retry when you're ready."
+              : "I couldn't make out your answer. Tap Retry to try again.",
+        ),
+      );
+      return;
+    }
+    final first = _answerFirstStart ?? Duration.zero;
+    final last = _answerLastEnd ?? first;
+    await _finalizeAnswer(answer, last - first);
+  }
+
+  /// Typed answer (text practice or fallback when audio is unavailable).
+  @override
+  Future<void> submitTypedAnswer(String text) async {
+    if (_state.phase != SessionPhase.userTurn || text.trim().isEmpty) return;
+    _turns.endUserTurn();
+    _typedClock.stop();
+    _set(_state.copyWith(answerText: text.trim()));
+    await _finalizeAnswer(text.trim(), Duration.zero);
+  }
+
+  SpeechMetrics? _lastMetrics;
+  int? _attemptId;
+
+  Future<void> _finalizeAnswer(String answer, Duration duration) async {
+    final metrics = SpeechMetrics.analyze(answer, duration);
+    _lastMetrics = metrics;
+    _attemptId = await db.addAttempt(
+      questionId: _questionId!,
+      attemptNo: _state.attemptNo,
+      transcript: answer,
+      modelAnswer: config.mode == PracticeMode.model
+          ? _state.modelAnswer
+          : null,
+      durationMs: duration.inMilliseconds,
+      wordCount: metrics.wordCount,
+      fillerCount: metrics.fillerCount,
+    );
+    _set(
+      _state.copyWith(
+        answerText: answer,
+        attempts: [
+          ..._state.attempts,
+          AttemptSummary(_state.attemptNo, metrics),
+        ],
+      ),
+    );
+    await _generateFeedback();
+  }
+
+  Future<void> _generateFeedback() async {
+    final question = _state.question;
+    final metrics = _lastMetrics;
+    if (question == null || metrics == null) return;
+    final answer = _state.answerText;
+    final request = config.mode == PracticeMode.coach
+        ? _prompts!.coachFeedback(
+            question: question,
+            answer: answer,
+            metrics: metrics,
+            previousAnswer: _previousAnswer,
+          )
+        : _prompts!.deliveryComparison(
+            question: question,
+            modelAnswer: _state.modelAnswer,
+            delivery: answer,
+            metrics: metrics,
+          );
+    _set(
+      _state.copyWith(
+        phase: SessionPhase.generatingFeedback,
+        output: '',
+        clearError: true,
+        canRetryLlm: false,
+      ),
+    );
+    final buffer = StringBuffer();
+    final ok = await _runLlm(request, (delta) {
+      buffer.write(delta);
+      _set(_state.copyWith(output: tidyLengthCut(buffer.toString())));
+    }, retry: _generateFeedback);
+    if (_ended || ok == null) return;
+    if (ok && _attemptId != null) {
+      await db.updateAttempt(
+        _attemptId!,
+        feedback: tidyLengthCut(buffer.toString()),
+      );
+      _previousAnswer = answer;
+    }
+    _set(_state.copyWith(phase: SessionPhase.review));
+  }
+
+  // -------------------------------------------------------- review actions
+
+  /// Answer or generate for the same question again.
+  @override
+  Future<void> retry() async {
+    if (_state.question == null) return;
+    if (config.mode == PracticeMode.model) {
+      if (_state.phase != SessionPhase.modelAnswerReady &&
+          _state.phase != SessionPhase.review) {
+        return;
+      }
+      await _generateModelAnswer();
+      return;
+    }
+    if (_state.phase != SessionPhase.review) return;
+    await _beginAnswer();
+  }
+
+  /// Re-run the last failed LLM call.
+  @override
+  Future<void> retryLlm() async {
+    final action = _retryLlm;
+    if (action == null || !_state.canRetryLlm) return;
+    await action();
+  }
+
+  /// Back to listening for the next interviewer question.
+  @override
+  Future<void> nextQuestion() async {
+    await _cancelLlm();
+    _turns.endUserTurn();
+    _pipeline?.resetListening();
+    _listeningLineStart = _state.lines.length;
+    final nextCap = (_state.mode == PracticeMode.model && _state.capReached)
+        ? _state.questionCap + 10
+        : _state.questionCap;
+    _set(
+      SessionViewState(
+        mode: _state.mode,
+        input: _state.input,
+        questionCap: nextCap,
+        responseStyle: _state.responseStyle,
+        phase: SessionPhase.listening,
+        lines: _state.lines,
+        llmCalls: _state.llmCalls,
+        questionsAsked: _state.questionsAsked,
+        reviewItems: _state.reviewItems,
+        audioUnavailable: _state.audioUnavailable,
+        levelDb: _state.levelDb,
+        freeSecondsLeft: _state.freeSecondsLeft,
+        premium: _state.premium,
+        paywall: _state.paywall,
+      ),
+    );
+  }
+
+  /// End-of-session review (Mode 2).
+  @override
+  Future<void> finishSessionReview() async {
+    await _cancelLlm();
+    _turns.endUserTurn();
+    _pipeline?.transcribing = false;
+    _set(
+      _state.copyWith(
+        phase: SessionPhase.review,
+        clearError: true,
+        canRetryLlm: false,
+      ),
+    );
+  }
+
+  @override
+  void dismissNotice() => _set(_state.copyWith(clearNotice: true));
+
+  void _onMeter(MeterState m) {
+    if (_ended) return;
+    _set(
+      _state.copyWith(
+        freeSecondsLeft: m.secondsLeft,
+        clearFreeSeconds: m.secondsLeft == null,
+        premium: m.premium,
+        paywall: m.exhausted && !m.premium,
+      ),
+    );
+  }
+
+  @override
+  void setForeground({required bool foreground}) =>
+      _meter?.setForeground(foreground: foreground);
+
+  @override
+  Future<void> paywallClosed({required bool premium}) async {
+    if (!premium) return;
+    await _meter?.resumeAfterPurchase();
+    if (_ended) return;
+    _set(_state.copyWith(paywall: false, premium: true, clearFreeSeconds: true));
+  }
+
+  @override
+  Future<void> end() async {
+    if (_ended) return;
+    _ended = true;
+    _meter?.dispose();
+    await _cancelLlm();
+    await _pipelineSub?.cancel();
+    await _pipeline?.dispose();
+    _pipeline = null;
+    await Future.wait([..._writes].map((w) => w.catchError((Object _) {})));
+    await setWakelock?.call(enabled: false);
+    if (_sessionId != null) await db.endSession(_sessionId!);
+    _set(_state.copyWith(phase: SessionPhase.ended));
+  }
+
+  // ------------------------------------------------------------------ LLM
+
+  /// Returns true on success, false on error, null if cancelled (the caller
+  /// must then stop, since the session has moved on).
+  Future<bool?> _runLlm(
+    LlmRequest request,
+    void Function(String delta) onDelta, {
+    required Future<void> Function() retry,
+  }) async {
+    await _meterReady;
+    await _cancelLlm();
+    final calls = _state.llmCalls + 1;
+    _set(_state.copyWith(llmCalls: calls));
+    await db.setSessionLlmCalls(_sessionId!, calls);
+    final done = Completer<bool?>();
+    _llmDone = done;
+    _llmSub = _llm
+        .stream(request)
+        .listen(
+          onDelta,
+          onError: (Object e) {
+            if (e is LlmException && e.kind == LlmErrorKind.paywall) {
+              // The backend says today's free time is gone.
+              _meter?.markExhausted();
+              _set(_state.copyWith(paywall: true, freeSecondsLeft: 0));
+            }
+            _retryLlm = retry;
+            _set(
+              _state.copyWith(
+                error: e is LlmException ? e.userMessage : 'LLM error: $e',
+                canRetryLlm: true,
+              ),
+            );
+            if (!done.isCompleted) done.complete(false);
+          },
+          onDone: () {
+            if (!done.isCompleted) done.complete(true);
+          },
+          cancelOnError: true,
+        );
+    final result = await done.future;
+    return result;
+  }
+
+  Future<void> _cancelLlm() async {
+    final done = _llmDone;
+    _llmDone = null;
+    if (done != null && !done.isCompleted) done.complete(null);
+    await _llmSub?.cancel();
+    _llmSub = null;
+  }
+
+  Completer<bool?>? _llmDone;
+
+  void _set(SessionViewState next) {
+    _state = next;
+    onChange(next);
+  }
+}

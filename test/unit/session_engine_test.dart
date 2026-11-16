@@ -1,0 +1,778 @@
+import 'package:ai_interview/billing/usage_client.dart';
+import 'package:ai_interview/llm/llm_client.dart';
+import 'package:ai_interview/session/listening_pipeline.dart';
+import 'package:ai_interview/session/session_engine.dart';
+import 'package:ai_interview/session/session_state.dart';
+import 'package:ai_interview/storage/database.dart';
+import 'package:ai_interview/transcription/speech_recognizer.dart';
+import 'package:ai_interview/vad/energy_vad.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/billing_fakes.dart';
+import '../support/fakes.dart';
+import '../support/tone.dart';
+
+void main() {
+  late AppDatabase db;
+  late FakeLlm llm;
+  late CountingCue cue;
+  late int profileId;
+  late int jobId;
+  late SessionEngine engine;
+  final states = <SessionViewState>[];
+
+  setUp(() async {
+    db = memoryDb();
+    llm = FakeLlm();
+    cue = CountingCue();
+    states.clear();
+    final seeded = await seedProfile(db);
+    profileId = seeded.profileId;
+    jobId = seeded.jobId;
+  });
+
+  tearDown(() async {
+    await engine.end();
+    await db.close();
+  });
+
+  SessionEngine make(
+    PracticeMode mode, {
+    InputKind input = InputKind.typed,
+    int cap = 10,
+    bool cvOnly = false,
+    PipelineFactory? pipeline,
+    UsageClient? usage,
+  }) {
+    engine = SessionEngine(
+      config: SessionConfig(
+        profileId: profileId,
+        jobId: jobId,
+        mode: mode,
+        input: input,
+        questionCap: cap,
+        cvOnly: cvOnly,
+      ),
+      db: db,
+      llmFactory: (_) => llm,
+      onChange: states.add,
+      cue: cue,
+      pipelineFactory: pipeline,
+      usage: usage,
+    );
+    return engine;
+  }
+
+  group('Mode 1: answer, then coach (typed)', () {
+    test('question -> your turn -> feedback streams -> review', () async {
+      llm.respond('Score: 7/10 Good structure.');
+      make(PracticeMode.coach);
+      await engine.start();
+      expect(engine.state.phase, SessionPhase.listening);
+
+      await engine.submitTypedQuestion('Tell me about a time you led a team.');
+      expect(engine.state.phase, SessionPhase.userTurn);
+      expect(engine.state.question, contains('led a team'));
+      expect(cue.plays, 1);
+      expect(llm.requests, isEmpty, reason: 'no LLM call before answering');
+
+      await engine.submitTypedAnswer('Um, I led a migration to Postgres.');
+      expect(engine.state.phase, SessionPhase.review);
+      expect(engine.state.output, 'Score: 7/10 Good structure. ');
+      expect(engine.state.llmCalls, 1);
+
+      // Streamed token by token, not delivered at once.
+      final outputs = states.map((s) => s.output).where((o) => o.isNotEmpty);
+      expect(outputs.toSet().length, greaterThan(2));
+
+      final req = llm.requests.single;
+      expect(req.userTurn, contains('led a team'));
+      expect(req.userTurn, contains('Um, I led a migration'));
+      expect(req.userTurn, contains('"um" ×1'));
+      expect(req.cachedPrefix, contains('Led a migration to Postgres'));
+      expect(req.cachedPrefix, contains('Senior backend engineer'));
+      expect(req.maxOutputTokens, greaterThan(0));
+    });
+
+    test('attempt, answer and feedback are stored (text only)', () async {
+      llm.respond('Nice.');
+      make(PracticeMode.coach);
+      await engine.start();
+      await engine.submitTypedQuestion('Why do you want this job?');
+      await engine.submitTypedAnswer('Because of the mission.');
+
+      final questions = await db.watchQuestions(engine.sessionId!).first;
+      expect(questions.single.source, 'typed');
+      final attempts = await db.watchAttempts(questions.single.id).first;
+      expect(attempts.single.transcript, 'Because of the mission.');
+      expect(attempts.single.feedback.trim(), 'Nice.');
+      expect(attempts.single.wordCount, 4);
+      final session = await db.getSession(engine.sessionId!);
+      expect(session!.llmCalls, 1);
+    });
+
+    test('retry gives a second attempt that references the first', () async {
+      make(PracticeMode.coach);
+      await engine.start();
+      await engine.submitTypedQuestion('Describe your biggest failure.');
+      await engine.submitTypedAnswer('First try answer.');
+      await engine.retry();
+      expect(engine.state.phase, SessionPhase.userTurn);
+      expect(engine.state.attemptNo, 2);
+      await engine.submitTypedAnswer('Second try answer, much better.');
+
+      expect(engine.state.attempts.map((a) => a.attemptNo), [1, 2]);
+      expect(llm.requests.last.userTurn, contains('First try answer.'));
+      expect(llm.requests.last.userTurn, contains('Second try answer'));
+      expect(engine.state.llmCalls, 2);
+      final q = (await db.watchQuestions(engine.sessionId!).first).single;
+      expect(await db.watchAttempts(q.id).first, hasLength(2));
+    });
+
+    test('question cap is enforced and surfaced', () async {
+      make(PracticeMode.coach, cap: 1);
+      await engine.start();
+      await engine.submitTypedQuestion('Tell me about yourself.');
+      await engine.submitTypedAnswer('I am an engineer.');
+      await engine.nextQuestion();
+      expect(engine.state.capReached, isTrue);
+      await engine.submitTypedQuestion('Why this company?');
+      expect(engine.state.questionsAsked, 1);
+      expect(engine.state.notice, contains('cap'));
+      expect(engine.state.phase, SessionPhase.listening);
+      expect(await db.countQuestions(engine.sessionId!), 1);
+    });
+
+    test('LLM failure shows an error and can be retried', () async {
+      llm.failNext = const LlmException(LlmErrorKind.rateLimited, 'slow');
+      make(PracticeMode.coach);
+      await engine.start();
+      await engine.submitTypedQuestion('Tell me about yourself.');
+      await engine.submitTypedAnswer('I am an engineer.');
+      expect(engine.state.phase, SessionPhase.review);
+      expect(engine.state.error, contains('busy'));
+      expect(engine.state.canRetryLlm, isTrue);
+
+      llm.respond('Recovered.');
+      await engine.retryLlm();
+      expect(engine.state.error, isNull);
+      expect(engine.state.output.trim(), 'Recovered.');
+      expect(engine.state.llmCalls, 2);
+    });
+
+    test('empty typed answers are ignored', () async {
+      make(PracticeMode.coach);
+      await engine.start();
+      await engine.submitTypedQuestion('Tell me about yourself.');
+      await engine.submitTypedAnswer('   ');
+      expect(engine.state.phase, SessionPhase.userTurn);
+      expect(llm.requests, isEmpty);
+    });
+  });
+
+  group('free practice time', () {
+    test('the first heartbeat goes out before the first AI request', () async {
+      final usage = FakeUsage(free(300));
+      llm.respond('A good answer.');
+      make(PracticeMode.model, usage: usage);
+      await engine.start();
+      await engine.submitTypedQuestion('Tell me about a project.');
+      expect(usage.calls.first, 'start');
+      expect(engine.state.freeSecondsLeft, 300);
+      expect(engine.state.premium, isFalse);
+      expect(engine.state.paywall, isFalse);
+      expect(engine.state.modelAnswer, contains('good answer'));
+      // The counter survives the new-question reset of the view state.
+      expect(engine.state.freeSecondsLeft, isNotNull);
+    });
+
+    test('a premium user has no countdown', () async {
+      final usage = FakeUsage(premium());
+      make(PracticeMode.model, usage: usage);
+      await engine.start();
+      await engine.submitTypedQuestion('Tell me about a project.');
+      expect(engine.state.premium, isTrue);
+      expect(engine.state.freeSecondsLeft, isNull);
+    });
+
+    test('a free user who is already out of time gets the paywall', () async {
+      make(PracticeMode.model, usage: FakeUsage(free(0)));
+      await engine.start();
+      await pumpEventQueue();
+      expect(engine.state.paywall, isTrue);
+      expect(engine.state.freeSecondsLeft, 0);
+    });
+
+    test('the backend refusing an answer raises the paywall', () async {
+      llm.failNext = const LlmException(LlmErrorKind.paywall, 'used up');
+      make(PracticeMode.model, usage: FakeUsage(free(200)));
+      await engine.start();
+      await engine.submitTypedQuestion('Tell me about a project.');
+      expect(engine.state.paywall, isTrue);
+      expect(engine.state.error, contains('free practice time'));
+    });
+
+    test('subscribing at the paywall lifts it', () async {
+      final usage = FakeUsage(free(0));
+      make(PracticeMode.model, usage: usage);
+      await engine.start();
+      await pumpEventQueue();
+      expect(engine.state.paywall, isTrue);
+      usage.current = premium();
+      await engine.paywallClosed(premium: true);
+      expect(engine.state.paywall, isFalse);
+      expect(engine.state.premium, isTrue);
+      expect(engine.state.freeSecondsLeft, isNull);
+    });
+
+    test('closing the paywall without subscribing changes nothing', () async {
+      make(PracticeMode.model, usage: FakeUsage(free(0)));
+      await engine.start();
+      await pumpEventQueue();
+      await engine.paywallClosed(premium: false);
+      expect(engine.state.paywall, isTrue);
+    });
+
+    test('leaving the app and coming back opens a new heartbeat', () async {
+      final usage = FakeUsage(free(300));
+      make(PracticeMode.model, usage: usage);
+      await engine.start();
+      await pumpEventQueue();
+      engine
+        ..setForeground(foreground: false)
+        ..setForeground(foreground: true);
+      await pumpEventQueue();
+      expect(usage.calls.where((c) => c == 'start'), hasLength(2));
+    });
+
+    test('a session without a usage client is not metered', () async {
+      make(PracticeMode.model);
+      await engine.start();
+      expect(engine.state.freeSecondsLeft, isNull);
+      expect(engine.state.paywall, isFalse);
+    });
+  });
+
+  group('Mode 2: question, then model answer, review at end (typed)', () {
+    test('question -> model answer -> next question -> end review', () async {
+      llm
+        ..respond('I led a Postgres migration at Acme.')
+        ..respond('I enjoy solving distributed systems problems.');
+      make(PracticeMode.model);
+      await engine.start();
+      await engine.submitTypedQuestion('Tell me about a project you led.');
+
+      expect(engine.state.phase, SessionPhase.modelAnswerReady);
+      expect(
+        engine.state.modelAnswer.trim(),
+        'I led a Postgres migration at Acme.',
+      );
+      expect(engine.state.modelAnswerVisible, isTrue);
+      expect(cue.plays, 0, reason: 'no delivery turn in Mode 2');
+      expect(llm.requests.single.userTurn, contains('model answer'));
+      expect(engine.state.llmCalls, 1);
+      expect(engine.state.reviewItems, hasLength(1));
+
+      // Tap Next question -> listens for the next question.
+      await engine.nextQuestion();
+      expect(engine.state.phase, SessionPhase.listening);
+      expect(engine.state.reviewItems, hasLength(1));
+
+      // Second question -> second model answer.
+      await engine.submitTypedQuestion('Why backend engineering?');
+      expect(engine.state.phase, SessionPhase.modelAnswerReady);
+      expect(
+        engine.state.modelAnswer.trim(),
+        'I enjoy solving distributed systems problems.',
+      );
+      expect(engine.state.llmCalls, 2);
+      expect(engine.state.reviewItems, hasLength(2));
+
+      // Review comes at the end of the session.
+      await engine.finishSessionReview();
+      expect(engine.state.phase, SessionPhase.review);
+      expect(engine.state.reviewItems.map((i) => i.question), [
+        'Tell me about a project you led.',
+        'Why backend engineering?',
+      ]);
+
+      final qs = await db.watchQuestions(engine.sessionId!).first;
+      expect(qs, hasLength(2));
+      final a = (await db.watchAttempts(qs.first.id).first).single;
+      expect(a.modelAnswer, contains('Postgres migration'));
+    });
+
+    test('in CV-only mode a figure not in the CV is rewritten once', () async {
+      llm
+        ..respond('At Acme I cut latency by 83%.')
+        ..respond('At Acme I led the Postgres migration.');
+      make(PracticeMode.model, cvOnly: true);
+      await engine.start();
+      await engine.submitTypedQuestion('Tell me about a project you led.');
+
+      expect(llm.requests, hasLength(2));
+      final rewrite = llm.requests.last.userTurn;
+      expect(rewrite, contains('"83%"'));
+      expect(rewrite, contains('At Acme I cut latency by 83%.'));
+      expect(engine.state.phase, SessionPhase.modelAnswerReady);
+      expect(
+        engine.state.modelAnswer.trim(),
+        'At Acme I led the Postgres migration.',
+      );
+      expect(engine.state.reviewItems.single.modelAnswer, isNot(contains('83')));
+      expect(engine.state.llmCalls, 2);
+      final qs = await db.watchQuestions(engine.sessionId!).first;
+      final attempts = await db.watchAttempts(qs.single.id).first;
+      expect(attempts.single.modelAnswer, isNot(contains('83')));
+    });
+
+    test('by default invented figures are kept, not rewritten', () async {
+      llm.respond('At Acme I cut latency by 83%.');
+      make(PracticeMode.model);
+      await engine.start();
+      await engine.submitTypedQuestion('Tell me about a project you led.');
+      expect(llm.requests, hasLength(1));
+      expect(engine.state.modelAnswer, contains('83%'));
+    });
+
+    test('small talk may improvise details and is not rewritten', () async {
+      llm.respond('Pretty good, thanks. I was up at 6:30 and traffic was light.');
+      make(PracticeMode.model);
+      await engine.start();
+      await engine.submitTypedQuestion('How was your day?');
+      expect(llm.requests, hasLength(1));
+      expect(engine.state.modelAnswer, contains('traffic was light'));
+    });
+
+    test('a rewrite is not repeated and a bad one is still shown', () async {
+      llm
+        ..respond('I cut latency by 83%.')
+        ..respond('I cut latency by 91%.');
+      make(PracticeMode.model, cvOnly: true);
+      await engine.start();
+      await engine.submitTypedQuestion('Tell me about a project you led.');
+      expect(llm.requests, hasLength(2), reason: 'at most one rewrite');
+      expect(engine.state.phase, SessionPhase.modelAnswerReady);
+    });
+
+    test('the model answer can be hidden and shown again', () async {
+      make(PracticeMode.model);
+      await engine.start();
+      await engine.submitTypedQuestion('Tell me about yourself.');
+      engine.toggleModelAnswer();
+      expect(engine.state.modelAnswerVisible, isFalse);
+      engine.toggleModelAnswer();
+      expect(engine.state.modelAnswerVisible, isTrue);
+    });
+
+    test(
+      'response style can be changed and retry regenerates in new style',
+      () async {
+        llm
+          ..respond('Short answer.')
+          ..respond('- Bullet 1\n- Bullet 2');
+        make(PracticeMode.model);
+        await engine.start();
+        await engine.submitTypedQuestion('Describe a conflict you resolved.');
+        expect(llm.requests.last.userTurn, contains('Response format: Short'));
+
+        engine.setResponseStyle(ResponseStyle.bullets);
+        expect(engine.state.responseStyle, ResponseStyle.bullets);
+        await engine.retry();
+        expect(engine.state.phase, SessionPhase.modelAnswerReady);
+        expect(engine.state.modelAnswer.trim(), '- Bullet 1\n- Bullet 2');
+        expect(
+          llm.requests.last.userTurn,
+          contains('Response format: Bullets'),
+        );
+        expect(engine.state.reviewItems, hasLength(1));
+        expect(engine.state.attemptNo, 2);
+      },
+    );
+
+    test(
+      'refine regenerates from the previous answer; save stores it',
+      () async {
+        llm
+          ..respond('First answer.')
+          ..respond('Shorter answer.');
+        make(PracticeMode.model);
+        await engine.start();
+        await engine.submitTypedQuestion('Tell me about a project you led.');
+        await engine.refineModelAnswer(AnswerRefinement.shorter);
+        expect(llm.requests.last.userTurn, contains('First answer.'));
+        expect(llm.requests.last.userTurn, contains('40% shorter'));
+        expect(engine.state.modelAnswer.trim(), 'Shorter answer.');
+        expect(
+          engine.state.reviewItems.single.modelAnswer.trim(),
+          'Shorter answer.',
+        );
+
+        await engine.saveModelAnswer();
+        expect(engine.state.answerSaved, isTrue);
+        final saved = await db.watchSavedAnswers(jobId).first;
+        expect(saved.single.answer, 'Shorter answer.');
+      },
+    );
+
+    test(
+      'spoken question: Heard line becomes the understood question',
+      () async {
+        llm.respond(
+          'Heard: Tell me about yourself\n\nI build payment systems.',
+        );
+        make(PracticeMode.model);
+        await engine.start();
+        await engine.treatAsQuestion('tel me about yorself');
+        expect(llm.requests.single.userTurn, contains('Heard:'));
+        expect(engine.state.heardQuestion, 'Tell me about yourself');
+        expect(engine.state.modelAnswer.trim(), 'I build payment systems.');
+        expect(
+          states.every((s) => !s.modelAnswer.contains('Heard:')),
+          isTrue,
+          reason: 'the Heard line never shows inside the answer',
+        );
+      },
+    );
+
+    test('story bank is built once and reused from the cache', () async {
+      llm
+        ..respond('- [Acme] Situation: migration')
+        ..respond('Answer one.');
+      engine = SessionEngine(
+        config: SessionConfig(
+          profileId: profileId,
+          jobId: jobId,
+          mode: PracticeMode.model,
+          input: InputKind.typed,
+          questionCap: 10,
+          buildStoryBank: true,
+        ),
+        db: db,
+        llmFactory: (_) => llm,
+        onChange: states.add,
+      );
+      await engine.start();
+      await pumpEventQueue();
+      expect(llm.requests.first.userTurn, contains('TASK: story bank'));
+      await engine.submitTypedQuestion('Tell me about a project you led.');
+      expect(llm.requests.last.userTurn, contains('[Acme] Situation'));
+      await engine.end();
+
+      llm.respond('Answer two.');
+      engine = SessionEngine(
+        config: SessionConfig(
+          profileId: profileId,
+          jobId: jobId,
+          mode: PracticeMode.model,
+          input: InputKind.typed,
+          questionCap: 10,
+          buildStoryBank: true,
+        ),
+        db: db,
+        llmFactory: (_) => llm,
+        onChange: states.add,
+      );
+      await engine.start();
+      await pumpEventQueue();
+      final before = llm.requests.length;
+      await engine.submitTypedQuestion('Why this job?');
+      expect(llm.requests.length, before + 1, reason: 'no second story bank');
+      expect(llm.requests.last.userTurn, contains('[Acme] Situation'));
+    });
+
+    test('model answer failure can be retried', () async {
+      llm.failNext = const LlmException(LlmErrorKind.network, 'offline');
+      make(PracticeMode.model);
+      await engine.start();
+      await engine.submitTypedQuestion('Tell me about yourself.');
+      expect(engine.state.phase, SessionPhase.modelAnswerReady);
+      expect(engine.state.error, contains('internet'));
+      expect(engine.state.canRetryLlm, isTrue);
+      llm.respond('Here is the answer.');
+      await engine.retryLlm();
+      expect(engine.state.phase, SessionPhase.modelAnswerReady);
+      expect(engine.state.modelAnswer.trim(), 'Here is the answer.');
+    });
+  });
+
+  group('microphone path: audio -> question -> LLM', () {
+    late ManualAudioSource audio;
+    late ScriptedRecognizer recognizer;
+
+    PipelineFactory factory() =>
+        (_) async => ListeningPipeline(
+          source: audio,
+          vad: EnergyVad(),
+          recognizer: recognizer,
+        );
+
+    setUp(() => audio = ManualAudioSource());
+
+    test(
+      'detects a spoken question, takes the answer, gives feedback',
+      () async {
+        recognizer = ScriptedRecognizer([
+          'WELCOME TELL ME ABOUT A TIME YOU LED A TEAM',
+          'UM SO I LED A MIGRATION TO POSTGRES',
+        ]);
+        llm.respond('Score: 8/10.');
+        make(PracticeMode.coach, input: InputKind.mic, pipeline: factory());
+        await engine.start();
+        expect(engine.state.phase, SessionPhase.listening);
+        expect(engine.state.usesMic, isTrue);
+
+        // The interviewer speaks: live words appear before the sentence ends.
+        await audio.feed(concat([silence(0.5), tone(1.5)]));
+        expect(engine.state.livePartial, 'Welcome');
+        expect(engine.state.phase, SessionPhase.listening);
+
+        // ...and a short pause ends the sentence and triggers the question.
+        await audio.feed(silence(1.2));
+        expect(engine.state.phase, SessionPhase.userTurn);
+        expect(engine.state.question, 'tell me about a time you led a team');
+        expect(engine.state.livePartial, isEmpty);
+        expect(cue.plays, 1);
+
+        // Chime period, then the user's answer, then a pause.
+        await audio.feed(concat([silence(1.0), tone(2.5)]));
+        expect(engine.state.livePartial, 'Um');
+        await audio.feed(silence(3.6));
+        expect(engine.state.phase, SessionPhase.review);
+        expect(engine.state.answerText, 'Um so I led a migration to postgres');
+        expect(engine.state.output.trim(), 'Score: 8/10.');
+
+        final lines = await db.getTranscript(engine.sessionId!);
+        expect(lines.map((l) => l.speaker), ['interviewer', 'user']);
+        final req = llm.requests.single;
+        expect(req.userTurn, contains('Um so I led a migration'));
+        expect(req.userTurn, contains('words/min'));
+        expect(
+          engine.state.attempts.single.metrics.duration,
+          greaterThan(Duration.zero),
+        );
+      },
+    );
+
+    test('the question is detected within a second of the pause', () async {
+      recognizer = ScriptedRecognizer(['WHY DO YOU WANT TO WORK HERE']);
+      make(PracticeMode.coach, input: InputKind.mic, pipeline: factory());
+      await engine.start();
+      await audio.feed(tone(2));
+      expect(engine.state.phase, SessionPhase.listening);
+      // 0.7 s endpoint + one chunk of slack.
+      await audio.feed(silence(0.8));
+      expect(engine.state.phase, SessionPhase.userTurn);
+    });
+
+    test('statements are not treated as questions', () async {
+      recognizer = ScriptedRecognizer(['WELCOME MY NAME IS SAM']);
+      make(PracticeMode.coach, input: InputKind.mic, pipeline: factory());
+      await engine.start();
+      await audio.feed(concat([tone(2), silence(2)]));
+      expect(engine.state.phase, SessionPhase.listening);
+      expect(engine.state.question, isNull);
+      expect(engine.state.lines, hasLength(1));
+      expect(llm.requests, isEmpty);
+    });
+
+    test('"treat as question" recovers a missed question', () async {
+      recognizer = ScriptedRecognizer([
+        'YOUR EXPERIENCE WITH DISTRIBUTED SYSTEMS',
+      ]);
+      make(PracticeMode.coach, input: InputKind.mic, pipeline: factory());
+      await engine.start();
+      await audio.feed(concat([tone(2), silence(2)]));
+      expect(engine.state.question, isNull);
+
+      await engine.treatAsQuestion();
+      expect(engine.state.phase, SessionPhase.userTurn);
+      expect(engine.state.question, 'Your experience with distributed systems');
+      final q = (await db.watchQuestions(engine.sessionId!).first).single;
+      expect(q.source, 'manual');
+    });
+
+    test('no answer: returns to review with a helpful message', () async {
+      recognizer = ScriptedRecognizer(['WHY DO YOU WANT TO WORK HERE']);
+      make(PracticeMode.coach, input: InputKind.mic, pipeline: factory());
+      await engine.start();
+      await audio.feed(concat([tone(2), silence(1.8)]));
+      expect(engine.state.phase, SessionPhase.userTurn);
+      await audio.feed(silence(17));
+      expect(engine.state.phase, SessionPhase.review);
+      expect(engine.state.error, contains("didn't hear"));
+      expect(engine.state.attemptNo, 0);
+      expect(llm.requests, isEmpty);
+    });
+
+    test('"I\'m done" finalizes words still in progress', () async {
+      recognizer = ScriptedRecognizer([
+        'WHY DO YOU WANT TO WORK HERE',
+        'BECAUSE I LIKE YOUR MISSION',
+      ]);
+      make(PracticeMode.coach, input: InputKind.mic, pipeline: factory());
+      await engine.start();
+      await audio.feed(concat([tone(2), silence(1.8)]));
+      await audio.feed(concat([silence(1.0), tone(2)]));
+      expect(engine.state.phase, SessionPhase.userTurn);
+      await engine.finishAnswer();
+      expect(engine.state.phase, SessionPhase.review);
+      expect(engine.state.answerText, 'Because I like your mission');
+    });
+
+    test('Mode 2: question -> model answer -> next question -> next question heard', () async {
+      recognizer = ScriptedRecognizer([
+        'DESCRIBE A PROJECT YOU OWNED',
+        'WHY DO YOU WANT TO WORK HERE',
+      ]);
+      llm
+        ..respond('I led the Postgres migration at Acme.')
+        ..respond('Because of your engineering culture.');
+      make(PracticeMode.model, input: InputKind.mic, pipeline: factory());
+      await engine.start();
+
+      // First question ends -> model answer streams -> ready for next question.
+      await audio.feed(concat([tone(2), silence(1.2)]));
+      expect(engine.state.phase, SessionPhase.modelAnswerReady);
+      expect(
+        engine.state.modelAnswer.trim(),
+        'I led the Postgres migration at Acme.',
+      );
+      expect(engine.state.modelAnswerVisible, isTrue);
+      expect(cue.plays, 0);
+
+      // Tap Next question -> listens for the next question.
+      await engine.nextQuestion();
+      expect(engine.state.phase, SessionPhase.listening);
+
+      // Second question ends -> second model answer streams.
+      await audio.feed(concat([tone(2), silence(1.2)]));
+      expect(engine.state.phase, SessionPhase.modelAnswerReady);
+      expect(
+        engine.state.modelAnswer.trim(),
+        'Because of your engineering culture.',
+      );
+      expect(llm.requests, hasLength(2));
+
+      // End of session review.
+      await engine.finishSessionReview();
+      expect(engine.state.phase, SessionPhase.review);
+      expect(engine.state.reviewItems, hasLength(2));
+    });
+
+    test(
+      'speech while viewing model answer is ignored until nextQuestion',
+      () async {
+        recognizer = ScriptedRecognizer([
+          'DESCRIBE A PROJECT YOU OWNED',
+          'LATE',
+        ]);
+        make(PracticeMode.model, input: InputKind.mic, pipeline: factory());
+        await engine.start();
+        await audio.feed(concat([tone(2), silence(1.2)]));
+        expect(engine.state.phase, SessionPhase.modelAnswerReady);
+        expect(engine.state.answerText, isEmpty);
+      },
+    );
+
+    test('Mode 2 handles many consecutive questions and mid-question pauses without getting stuck', () async {
+      recognizer = ScriptedRecognizer([
+        'TELL ME ABOUT YOURSELF',
+        'WHY THIS ROLE',
+        'IN YOUR LAST JOB',
+        'WHAT CHALLENGES DID YOU SOLVE',
+        'HOW DO YOU HANDLE TIGHT DEADLINES',
+      ]);
+      llm
+        ..respond('Answer 1')
+        ..respond('Answer 2')
+        ..respond('Answer 3')
+        ..respond('Answer 4');
+      make(PracticeMode.model, input: InputKind.mic, pipeline: factory());
+      await engine.start();
+
+      // Q1
+      await audio.feed(concat([tone(1.5), silence(1.2)]));
+      expect(engine.state.phase, SessionPhase.modelAnswerReady);
+      expect(engine.state.modelAnswer.trim(), 'Answer 1');
+
+      // Q2 (reaches initial cap of 2)
+      await engine.nextQuestion();
+      await audio.feed(concat([tone(1.5), silence(1.2)]));
+      expect(engine.state.phase, SessionPhase.modelAnswerReady);
+      expect(engine.state.modelAnswer.trim(), 'Answer 2');
+
+      // Q3 (prefaced across a pause: "IN YOUR LAST JOB" + pause + "WHAT CHALLENGES DID YOU SOLVE")
+      await engine.nextQuestion();
+      expect(engine.state.capReached, isFalse);
+      await audio.feed(concat([tone(1.0), silence(1.0)]));
+      expect(engine.state.phase, SessionPhase.listening);
+      await audio.feed(concat([tone(1.5), silence(1.2)]));
+      expect(engine.state.phase, SessionPhase.modelAnswerReady);
+      expect(engine.state.modelAnswer.trim(), 'Answer 3');
+
+      // Q4
+      await engine.nextQuestion();
+      await audio.feed(concat([tone(1.5), silence(1.2)]));
+      expect(engine.state.phase, SessionPhase.modelAnswerReady);
+      expect(engine.state.modelAnswer.trim(), 'Answer 4');
+    });
+
+    test('recognizer startup failure falls back to typed practice', () async {
+      make(
+        PracticeMode.coach,
+        input: InputKind.mic,
+        pipeline: (_) async => throw const RecognizerUnavailable('no model'),
+      );
+      await engine.start();
+      expect(engine.state.phase, SessionPhase.listening);
+      expect(engine.state.audioUnavailable, contains('not available'));
+      expect(engine.state.usesMic, isFalse);
+
+      llm.respond('Fine.');
+      await engine.submitTypedQuestion('Tell me about yourself.');
+      await engine.submitTypedAnswer('I am Sam.');
+      expect(engine.state.phase, SessionPhase.review);
+    });
+  });
+
+  test('ending a session closes it and releases the wakelock', () async {
+    final wake = <bool>[];
+    engine = SessionEngine(
+      config: SessionConfig(
+        profileId: profileId,
+        jobId: jobId,
+        mode: PracticeMode.coach,
+        input: InputKind.mic,
+        questionCap: 5,
+      ),
+      db: db,
+      llmFactory: (_) => llm,
+      onChange: (_) {},
+      pipelineFactory: (_) async => ListeningPipeline(
+        source: ManualAudioSource(),
+        vad: EnergyVad(),
+        recognizer: ScriptedRecognizer([]),
+      ),
+      setWakelock: ({required enabled}) async => wake.add(enabled),
+    );
+    await engine.start();
+    await engine.end();
+    expect(wake, [true, false]);
+    expect(engine.state.phase, SessionPhase.ended);
+    expect((await db.getSession(engine.sessionId!))!.endedAt, isNotNull);
+  });
+
+  test('long documents trigger an excerpt notice', () async {
+    await db.addDocument(
+      profileId: profileId,
+      title: 'Big',
+      kind: 'prep',
+      sourceFormat: 'txt',
+      body: List.generate(1200, (i) => 'Paragraph $i with notes.\n').join('\n'),
+    );
+    make(PracticeMode.coach);
+    await engine.start();
+    expect(engine.state.notice, contains('relevant'));
+  });
+}

@@ -1,0 +1,122 @@
+import 'package:ai_interview/session/session_state.dart';
+
+/// User-tunable settings, persisted as text in the settings table.
+class AppSettings {
+  const new({
+    this.rehearsalAcknowledged = false,
+    this.activeProfileId,
+    this.speechModelId = 'fast',
+    this.silenceWindowMs = 700,
+    this.answerEndSilenceMs = 2000,
+    this.questionCap = 30,
+    this.energyThresholdDb = -45,
+    this.responseStyle = ResponseStyle.short,
+    this.customInstructions = '',
+    this.cvOnly = false,
+    this.crashReports = true,
+    this.guideDismissed = false,
+  });
+
+  factory fromMap(Map<String, String> m) {
+    int? i(String k) => int.tryParse(m[k] ?? '');
+    // Settings saved before version 2 used the slower whisper-era timings
+    // (1.2 s / 3 s); drop them so the faster streaming defaults apply.
+    final current = m['settingsVersion'] == '$settingsVersion';
+    return AppSettings(
+      rehearsalAcknowledged: m['rehearsalAcknowledged'] == 'true',
+      activeProfileId: i('activeProfileId'),
+      speechModelId: m['speechModelId'] ?? 'fast',
+      silenceWindowMs: (current ? i('silenceWindowMs') : null) ?? 700,
+      answerEndSilenceMs: (current ? i('answerEndSilenceMs') : null) ?? 2000,
+      questionCap: i('questionCap') ?? 30,
+      energyThresholdDb: i('energyThresholdDb') ?? -45,
+      responseStyle: ResponseStyle.fromName(m['responseStyle']),
+      customInstructions: m['customInstructions'] ?? '',
+      cvOnly: m['cvOnly'] == 'true',
+      crashReports: m['crashReports'] != 'false',
+      guideDismissed: m['guideDismissed'] == 'true',
+    );
+  }
+
+  /// Bump when stored defaults change in a way that should reset them.
+  static const settingsVersion = 2;
+
+  final bool rehearsalAcknowledged;
+  final int? activeProfileId;
+
+  /// Speech model id ('fast' or 'accurate'), see speech_models.dart.
+  final String speechModelId;
+
+  /// Pause that ends a spoken sentence (recognizer endpoint).
+  final int silenceWindowMs;
+
+  /// Silence that ends the user's answer turn (Mode 1).
+  final int answerEndSilenceMs;
+  final int questionCap;
+
+  /// Minimum level (dBFS) treated as possible speech by the energy VAD.
+  final int energyThresholdDb;
+
+  /// Preferred format for model responses.
+  final ResponseStyle responseStyle;
+
+  /// User-defined general rules / custom prompt on how the model should respond.
+  final String customInstructions;
+
+  /// Answers may only use facts from the CV and notes. Off by default: the
+  /// AI invents believable details to give the strongest possible answer.
+  final bool cvOnly;
+
+  /// Send anonymous crash reports and usage statistics (on by default).
+  final bool crashReports;
+
+  /// The home screen's getting-started checklist was hidden by the user.
+  final bool guideDismissed;
+
+  Map<String, String> toMap() => {
+    'settingsVersion': '$settingsVersion',
+    'rehearsalAcknowledged': '$rehearsalAcknowledged',
+    'activeProfileId': activeProfileId?.toString() ?? '',
+    'speechModelId': speechModelId,
+    'silenceWindowMs': '$silenceWindowMs',
+    'answerEndSilenceMs': '$answerEndSilenceMs',
+    'questionCap': '$questionCap',
+    'energyThresholdDb': '$energyThresholdDb',
+    'responseStyle': responseStyle.name,
+    'customInstructions': customInstructions,
+    'cvOnly': '$cvOnly',
+    'crashReports': '$crashReports',
+    'guideDismissed': '$guideDismissed',
+  };
+
+  AppSettings copyWith({
+    bool? rehearsalAcknowledged,
+    int? activeProfileId,
+    bool clearActiveProfile = false,
+    String? speechModelId,
+    int? silenceWindowMs,
+    int? answerEndSilenceMs,
+    int? questionCap,
+    int? energyThresholdDb,
+    ResponseStyle? responseStyle,
+    String? customInstructions,
+    bool? cvOnly,
+    bool? crashReports,
+    bool? guideDismissed,
+  }) => AppSettings(
+    rehearsalAcknowledged: rehearsalAcknowledged ?? this.rehearsalAcknowledged,
+    activeProfileId: clearActiveProfile
+        ? null
+        : activeProfileId ?? this.activeProfileId,
+    speechModelId: speechModelId ?? this.speechModelId,
+    silenceWindowMs: silenceWindowMs ?? this.silenceWindowMs,
+    answerEndSilenceMs: answerEndSilenceMs ?? this.answerEndSilenceMs,
+    questionCap: questionCap ?? this.questionCap,
+    energyThresholdDb: energyThresholdDb ?? this.energyThresholdDb,
+    responseStyle: responseStyle ?? this.responseStyle,
+    customInstructions: customInstructions ?? this.customInstructions,
+    cvOnly: cvOnly ?? this.cvOnly,
+    crashReports: crashReports ?? this.crashReports,
+    guideDismissed: guideDismissed ?? this.guideDismissed,
+  );
+}
