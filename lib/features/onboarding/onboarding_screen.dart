@@ -1,6 +1,7 @@
 // Bullet lists below split long sentences over adjacent string literals.
 // ignore_for_file: no_adjacent_strings_in_list
 import 'package:ai_interview/app/routes.dart';
+import 'package:ai_interview/app/theme.dart';
 import 'package:ai_interview/audio/mic_permission.dart';
 import 'package:ai_interview/features/common/rehearsal_banner.dart';
 import 'package:ai_interview/session/session_state.dart';
@@ -267,47 +268,65 @@ class _BottomBar extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
         child: Row(
           children: [
-            SizedBox(
-              width: 88,
+            Flexible(
               child: page == 0
-                  ? null
+                  ? const SizedBox.shrink()
                   : Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton(
                         key: const Key('tourBack'),
                         onPressed: onBack,
-                        child: const Text('Back'),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                        ),
+                        child: const Text(
+                          'Back',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
             ),
             Expanded(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (var i = 0; i < OnboardingScreen.steps; i++)
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 250),
-                      curve: Curves.easeOut,
-                      margin: const EdgeInsets.symmetric(horizontal: 3),
-                      width: i == page ? 22 : 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: i == page
-                            ? scheme.primary
-                            : scheme.outlineVariant,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (var i = 0; i < OnboardingScreen.steps; i++)
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 250),
+                          curve: Curves.easeOut,
+                          margin: const EdgeInsets.symmetric(horizontal: 3),
+                          width: i == page ? 22 : 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: i == page
+                                ? scheme.primary
+                                : scheme.outlineVariant,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
-            SizedBox(
-              width: 128,
+            Flexible(
+              flex: 2,
               child: Align(
                 alignment: Alignment.centerRight,
                 child: FilledButton(
                   key: const Key('tourNext'),
                   onPressed: last ? (canFinish ? onFinish : null) : onNext,
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                  ),
                   child: busy
                       ? const SizedBox.square(
                           dimension: 20,
@@ -315,6 +334,8 @@ class _BottomBar extends StatelessWidget {
                         )
                       : Text(
                           last ? (replay ? 'Done' : 'Get started') : 'Next',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                 ),
               ),
@@ -607,7 +628,7 @@ extension PracticeModeIcon on PracticeMode {
 
 /// Icon, name and one-line pitch for a mode. Used on the tour and home.
 class ModeIntroCard extends StatelessWidget {
-  const new({required this.mode, this.onTap, super.key});
+  const ModeIntroCard({required this.mode, this.onTap, super.key});
 
   final PracticeMode mode;
   final VoidCallback? onTap;
@@ -616,8 +637,13 @@ class ModeIntroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final palette = ModePalette.of(context, mode);
     return Card(
       clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: palette.border.withValues(alpha: 0.55)),
+      ),
       child: InkWell(
         onTap: onTap,
         child: Padding(
@@ -625,20 +651,61 @@ class ModeIntroCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: scheme.primaryContainer,
-                foregroundColor: scheme.onPrimaryContainer,
-                child: Icon(mode.icon),
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: palette.gradient,
+                  ),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(mode.icon, color: Colors.white, size: 24),
               ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(mode.title, style: theme.textTheme.titleMedium),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            mode.title,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 4),
-                    Text(mode.pitch, style: theme.textTheme.bodyMedium),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.container,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        palette.tagline,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: palette.onContainer,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      mode.pitch,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
                   ],
                 ),
               ),

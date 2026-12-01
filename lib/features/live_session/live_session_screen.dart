@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ai_interview/app/theme.dart';
 import 'package:ai_interview/billing/entitlement.dart';
 import 'package:ai_interview/features/common/rehearsal_banner.dart';
 import 'package:ai_interview/features/common/widgets.dart';
@@ -74,6 +75,7 @@ class _LiveSessionViewState extends State<LiveSessionView>
   final _questionInput = TextEditingController();
   final _answerInput = TextEditingController();
   late bool _fullScreen = widget.initialFullScreen;
+  double _teleprompterScale = 1;
 
   bool _paywallOpen = false;
 
@@ -175,6 +177,8 @@ class _LiveSessionViewState extends State<LiveSessionView>
       appBar: AppBar(
         title: Text(
           s.mode == PracticeMode.coach ? 'Coach mode' : 'Model-answer mode',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
         bottom: (s.freeSecondsLeft != null && !s.premium)
             ? PreferredSize(
@@ -184,19 +188,30 @@ class _LiveSessionViewState extends State<LiveSessionView>
             : null,
         actions: [
           Center(
-            child: Container(
-              margin: const EdgeInsets.only(right: 4),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: scheme.secondaryContainer,
-                borderRadius: BorderRadius.circular(20),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width < 380 ? 116 : 180,
               ),
-              child: Text(
-                'Q ${s.questionsAsked}/${s.questionCap} · '
-                'LLM calls ${s.llmCalls}',
-                key: const Key('usage'),
-                style: Theme.of(context).textTheme.labelMedium
-                    ?.copyWith(color: scheme.onSecondaryContainer),
+              child: Container(
+                margin: const EdgeInsets.only(right: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.secondaryContainer,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  'Q ${s.questionsAsked}/${s.questionCap} · '
+                  'LLM calls ${s.llmCalls}',
+                  key: const Key('usage'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: scheme.onSecondaryContainer,
+                  ),
+                ),
               ),
             ),
           ),
@@ -206,12 +221,16 @@ class _LiveSessionViewState extends State<LiveSessionView>
             IconButton(
               key: const Key('fullScreenButton'),
               tooltip: 'Full screen',
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
               icon: const Icon(Icons.fullscreen),
               onPressed: () => _setFullScreen(true),
             ),
           if (s.phase != SessionPhase.ended)
             IconButton(
               tooltip: 'End session',
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
               icon: const Icon(Icons.stop_circle_outlined),
               onPressed: () => Navigator.of(context).maybePop(),
             ),
@@ -311,10 +330,12 @@ class _LiveSessionViewState extends State<LiveSessionView>
   Widget _buildFullScreenScaffold(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final palette = ModePalette.of(context, s.mode);
     final hasModelAnswer =
         s.phase == SessionPhase.generatingModelAnswer ||
         s.phase == SessionPhase.modelAnswerReady ||
         s.modelAnswer.isNotEmpty;
+    final baseFontSize = theme.textTheme.titleLarge?.fontSize ?? 22;
     return Scaffold(
       key: const Key('fullScreenView'),
       body: SafeArea(
@@ -327,8 +348,33 @@ class _LiveSessionViewState extends State<LiveSessionView>
                 children: [
                   Expanded(child: StatusBar(state: s)),
                   IconButton(
+                    key: const Key('fontSmallerButton'),
+                    tooltip: 'Smaller text',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.text_decrease),
+                    onPressed: _teleprompterScale <= 0.85
+                        ? null
+                        : () => setState(
+                            () => _teleprompterScale =
+                                (_teleprompterScale - 0.1).clamp(0.8, 1.5),
+                          ),
+                  ),
+                  IconButton(
+                    key: const Key('fontLargerButton'),
+                    tooltip: 'Larger text',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.text_increase),
+                    onPressed: _teleprompterScale >= 1.45
+                        ? null
+                        : () => setState(
+                            () => _teleprompterScale =
+                                (_teleprompterScale + 0.1).clamp(0.8, 1.5),
+                          ),
+                  ),
+                  IconButton(
                     key: const Key('exitFullScreenButton'),
                     tooltip: 'Exit full screen',
+                    visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.fullscreen_exit),
                     onPressed: () => _setFullScreen(false),
                   ),
@@ -356,11 +402,11 @@ class _LiveSessionViewState extends State<LiveSessionView>
                     ? Card(
                         key: const Key('modelAnswerCard'),
                         margin: EdgeInsets.zero,
-                        color: scheme.tertiaryContainer.withValues(alpha: 0.45),
+                        color: palette.container.withValues(alpha: 0.4),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(22),
                           side: BorderSide(
-                            color: scheme.tertiary.withValues(alpha: 0.35),
+                            color: palette.border.withValues(alpha: 0.6),
                           ),
                         ),
                         child: SizedBox.expand(
@@ -384,6 +430,7 @@ class _LiveSessionViewState extends State<LiveSessionView>
                                   s.modelAnswer.isEmpty ? '…' : s.modelAnswer,
                                   key: const Key('modelAnswerText'),
                                   style: theme.textTheme.titleLarge?.copyWith(
+                                    fontSize: baseFontSize * _teleprompterScale,
                                     height: 1.55,
                                     fontWeight: FontWeight.w500,
                                   ),
@@ -394,87 +441,92 @@ class _LiveSessionViewState extends State<LiveSessionView>
                         ),
                       )
                     : Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            PulseIcon(
-                              icon: s.usesMic
-                                  ? Icons.hearing
-                                  : Icons.keyboard_outlined,
-                              active: s.usesMic,
-                              color: scheme.primary,
-                              background: scheme.primaryContainer,
-                            ),
-                            const SizedBox(height: 16),
-                            if (s.livePartial.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                child: Text(
-                                  s.livePartial,
-                                  key: const Key('hearingText'),
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              PulseIcon(
+                                icon: s.usesMic
+                                    ? Icons.hearing
+                                    : Icons.keyboard_outlined,
+                                active: s.usesMic,
+                                color: scheme.primary,
+                                background: scheme.primaryContainer,
+                              ),
+                              const SizedBox(height: 16),
+                              if (s.livePartial.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  child: Text(
+                                    s.livePartial,
+                                    key: const Key('hearingText'),
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.titleLarge?.copyWith(
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                )
+                              else if (s.lines
+                                  .where((l) => l.speaker == Speaker.interviewer)
+                                  .isNotEmpty) ...[
+                                Text(
+                                  s.usesMic
+                                      ? 'Listening for the next question…'
+                                      : 'Waiting for a question…',
                                   textAlign: TextAlign.center,
-                                  style: theme.textTheme.titleLarge?.copyWith(
-                                    height: 1.4,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    color: scheme.onSurfaceVariant,
                                   ),
                                 ),
-                              )
-                            else if (s.lines
-                                .where((l) => l.speaker == Speaker.interviewer)
-                                .isNotEmpty) ...[
-                              Text(
-                                s.usesMic
-                                    ? 'Listening for the next question…'
-                                    : 'Waiting for a question…',
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                ),
-                                child: Text(
-                                  '"${s.lines.where((l) => l.speaker == Speaker.interviewer).last.text}"',
-                                  textAlign: TextAlign.center,
-                                  maxLines: 3,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodyLarge?.copyWith(
-                                    color: scheme.onSurface,
-                                    fontStyle: FontStyle.italic,
+                                const SizedBox(height: 10),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 20,
+                                  ),
+                                  child: Text(
+                                    '"${s.lines.where((l) => l.speaker == Speaker.interviewer).last.text}"',
+                                    textAlign: TextAlign.center,
+                                    maxLines: 3,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodyLarge?.copyWith(
+                                      color: scheme.onSurface,
+                                      fontStyle: FontStyle.italic,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ] else
-                              Text(
-                                s.usesMic
-                                    ? 'Listening for the next question…'
-                                    : 'Waiting for a question…',
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  color: scheme.onSurfaceVariant,
+                              ] else
+                                Text(
+                                  s.usesMic
+                                      ? 'Listening for the next question…'
+                                      : 'Waiting for a question…',
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
                                 ),
-                              ),
-                            if (s.usesMic && !s.capReached) ...[
-                              const SizedBox(height: 20),
-                              FilledButton.tonalIcon(
-                                key: const Key('treatAsQuestion'),
-                                icon: const Icon(Icons.help_outline),
-                                label: const Text('Treat as question'),
-                                onPressed: a.treatAsQuestion,
-                              ),
-                              const SizedBox(height: 8),
-                              TextButton.icon(
-                                key: const Key('restartMicFullScreen'),
-                                icon: const Icon(Icons.restart_alt),
-                                label: const Text(
-                                  'Not transcribing? Restart mic',
+                              if (s.usesMic && !s.capReached) ...[
+                                const SizedBox(height: 20),
+                                FilledButton.tonalIcon(
+                                  key: const Key('treatAsQuestion'),
+                                  icon: const Icon(Icons.help_outline),
+                                  label: const Text('Treat as question'),
+                                  onPressed: a.treatAsQuestion,
                                 ),
-                                onPressed: a.restartListening,
-                              ),
+                                const SizedBox(height: 8),
+                                TextButton.icon(
+                                  key: const Key('restartMicFullScreen'),
+                                  icon: const Icon(Icons.restart_alt),
+                                  label: const Text(
+                                    'Not transcribing? Restart mic',
+                                  ),
+                                  onPressed: a.restartListening,
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
               ),
@@ -520,27 +572,32 @@ class _LiveSessionViewState extends State<LiveSessionView>
     );
   }
 
-  Widget _responseStyleBar(BuildContext context) => Padding(
-    key: const Key('responseStyleBar'),
-    padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-    child: Align(
-      alignment: Alignment.centerLeft,
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 4,
+  Widget _responseStyleBar(BuildContext context) {
+    final palette = ModePalette.of(context, s.mode);
+    return SingleChildScrollView(
+      key: const Key('responseStyleBar'),
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+      child: Row(
         children: [
           for (final style in ResponseStyle.values)
-            ChoiceChip(
-              key: Key('style_${style.name}'),
-              label: Text(style.label),
-              selected: s.responseStyle == style,
-              onSelected: (_) => a.setResponseStyle(style),
-              visualDensity: VisualDensity.compact,
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: ChoiceChip(
+                key: Key('style_${style.name}'),
+                label: Text(style.label),
+                labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                selected: s.responseStyle == style,
+                selectedColor: palette.container,
+                onSelected: (_) => a.setResponseStyle(style),
+                visualDensity: VisualDensity.compact,
+              ),
             ),
         ],
       ),
-    ),
-  );
+    );
+  }
 
   Widget _sessionReviewSection(BuildContext context) {
     final items = s.reviewItems.isNotEmpty
@@ -587,10 +644,12 @@ class _LiveSessionViewState extends State<LiveSessionView>
                     children: [
                       Icon(Icons.format_quote, size: 18, color: scheme.primary),
                       const SizedBox(width: 6),
-                      Text(
-                        'Question ${i + 1}',
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: scheme.primary,
+                      Expanded(
+                        child: Text(
+                          'Question ${i + 1}',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: scheme.primary,
+                          ),
                         ),
                       ),
                     ],
@@ -607,7 +666,12 @@ class _LiveSessionViewState extends State<LiveSessionView>
                           color: scheme.tertiary,
                         ),
                         const SizedBox(width: 6),
-                        Text('Model answer', style: theme.textTheme.labelLarge),
+                        Expanded(
+                          child: Text(
+                            'Model answer',
+                            style: theme.textTheme.labelLarge,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -625,10 +689,14 @@ class _LiveSessionViewState extends State<LiveSessionView>
   }
 
   Widget _questionCard(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final palette = ModePalette.of(context, s.mode);
     return Card(
       key: const Key('questionCard'),
-      color: scheme.primaryContainer,
+      color: palette.container,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: palette.border.withValues(alpha: 0.55)),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -639,15 +707,18 @@ class _LiveSessionViewState extends State<LiveSessionView>
                 Icon(
                   Icons.format_quote,
                   size: 18,
-                  color: scheme.onPrimaryContainer,
+                  color: palette.onContainer,
                 ),
                 const SizedBox(width: 6),
-                Text(
-                  s.attemptNo > 1
-                      ? 'Question · attempt ${s.attemptNo}'
-                      : 'Question',
-                  style: Theme.of(context).textTheme.labelLarge
-                      ?.copyWith(color: scheme.onPrimaryContainer),
+                Expanded(
+                  child: Text(
+                    s.attemptNo > 1
+                        ? 'Question · attempt ${s.attemptNo}'
+                        : 'Question',
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: palette.onContainer,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -655,7 +726,7 @@ class _LiveSessionViewState extends State<LiveSessionView>
             Text(
               s.question!,
               style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(color: scheme.onPrimaryContainer, height: 1.25),
+                  ?.copyWith(color: palette.onContainer, height: 1.25),
             ),
             if (s.heardQuestion != null) ...[
               const SizedBox(height: 8),
@@ -665,7 +736,7 @@ class _LiveSessionViewState extends State<LiveSessionView>
                   Icon(
                     Icons.spellcheck,
                     size: 16,
-                    color: scheme.onPrimaryContainer,
+                    color: palette.onContainer,
                   ),
                   const SizedBox(width: 6),
                   Expanded(
@@ -673,7 +744,7 @@ class _LiveSessionViewState extends State<LiveSessionView>
                       'Understood as: ${s.heardQuestion}',
                       key: const Key('heardQuestion'),
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: scheme.onPrimaryContainer,
+                        color: palette.onContainer,
                         fontStyle: FontStyle.italic,
                       ),
                     ),
@@ -690,14 +761,14 @@ class _LiveSessionViewState extends State<LiveSessionView>
   Widget _modelAnswerCard(BuildContext context) {
     final generating = s.phase == SessionPhase.generatingModelAnswer;
     if (s.modelAnswer.isEmpty && !generating) return const SizedBox.shrink();
-    final scheme = Theme.of(context).colorScheme;
+    final palette = ModePalette.of(context, s.mode);
     final theme = Theme.of(context);
     return Card(
       key: const Key('modelAnswerCard'),
-      color: scheme.tertiaryContainer.withValues(alpha: 0.55),
+      color: palette.container.withValues(alpha: 0.4),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: scheme.tertiary.withValues(alpha: 0.3)),
+        side: BorderSide(color: palette.border.withValues(alpha: 0.6)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -706,7 +777,7 @@ class _LiveSessionViewState extends State<LiveSessionView>
           children: [
             Row(
               children: [
-                Icon(Icons.auto_awesome, size: 18, color: scheme.tertiary),
+                Icon(Icons.auto_awesome, size: 18, color: palette.primary),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -820,7 +891,7 @@ class _LiveSessionViewState extends State<LiveSessionView>
 
   Widget _answerInputCard(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final palette = ModePalette.of(context, s.mode);
     if (s.usesMic) {
       final secs = s.turnElapsed.inSeconds;
       final live = [
@@ -829,7 +900,7 @@ class _LiveSessionViewState extends State<LiveSessionView>
       ].where((t) => t.isNotEmpty).join(' ');
       return Card(
         key: const Key('yourTurnCard'),
-        color: scheme.primary,
+        color: palette.primary,
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -837,8 +908,8 @@ class _LiveSessionViewState extends State<LiveSessionView>
               PulseIcon(
                 icon: Icons.mic,
                 active: true,
-                color: scheme.onPrimary,
-                background: scheme.onPrimary.withValues(alpha: 0.18),
+                color: palette.onPrimary,
+                background: palette.onPrimary.withValues(alpha: 0.18),
               ),
               const SizedBox(height: 12),
               Text(
@@ -846,7 +917,7 @@ class _LiveSessionViewState extends State<LiveSessionView>
                     ? 'Your turn. Say the answer aloud.'
                     : 'Your turn. Pause the video and answer.',
                 style: theme.textTheme.titleMedium?.copyWith(
-                  color: scheme.onPrimary,
+                  color: palette.onPrimary,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -854,26 +925,26 @@ class _LiveSessionViewState extends State<LiveSessionView>
               Text(
                 '${secs ~/ 60}:${(secs % 60).toString().padLeft(2, '0')}',
                 style: theme.textTheme.headlineMedium?.copyWith(
-                  color: scheme.onPrimary,
+                  color: palette.onPrimary,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
               const SizedBox(height: 8),
-              LevelMeter(levelDb: s.levelDb, color: scheme.onPrimary),
+              LevelMeter(levelDb: s.levelDb, color: palette.onPrimary),
               if (live.isNotEmpty) ...[
                 const SizedBox(height: 14),
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: scheme.onPrimary.withValues(alpha: 0.14),
+                    color: palette.onPrimary.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
                     live,
                     key: const Key('liveAnswer'),
                     style: theme.textTheme.bodyLarge?.copyWith(
-                      color: scheme.onPrimary,
+                      color: palette.onPrimary,
                     ),
                   ),
                 ),
@@ -932,11 +1003,13 @@ class _LiveSessionViewState extends State<LiveSessionView>
               children: [
                 const Icon(Icons.person_outline, size: 18),
                 const SizedBox(width: 6),
-                Text(
-                  s.mode == PracticeMode.model
-                      ? 'Your delivery'
-                      : 'Your answer',
-                  style: Theme.of(context).textTheme.labelLarge,
+                Expanded(
+                  child: Text(
+                    s.mode == PracticeMode.model
+                        ? 'Your delivery'
+                        : 'Your answer',
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
                 ),
               ],
             ),
@@ -1200,20 +1273,27 @@ class _LiveSessionViewState extends State<LiveSessionView>
       child: Row(
         children: [
           if (s.usesMic) ...[
-            FilledButton.tonal(
-              key: const Key('treatAsQuestion'),
-              onPressed: a.treatAsQuestion,
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 14,
+            Flexible(
+              child: FilledButton.tonal(
+                key: const Key('treatAsQuestion'),
+                onPressed: a.treatAsQuestion,
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 14,
+                  ),
+                ),
+                child: const Text(
+                  'Treat as question',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-              child: const Text('Treat as question'),
             ),
             const SizedBox(width: 8),
           ],
           Expanded(
+            flex: 2,
             child: TextField(
               key: const Key('questionField'),
               controller: _questionInput,
@@ -1281,15 +1361,16 @@ class StatusBar extends StatelessWidget {
         state.phase == SessionPhase.generatingModelAnswer ||
         state.phase == SessionPhase.finishing;
     final listening = state.phase == SessionPhase.listening && state.usesMic;
+    final palette = ModePalette.of(context, state.mode);
     final bg = yourTurn
-        ? scheme.primary
+        ? palette.primary
         : working
-        ? scheme.tertiaryContainer
+        ? palette.container
         : scheme.surfaceContainerHigh;
     final fg = yourTurn
-        ? scheme.onPrimary
+        ? palette.onPrimary
         : working
-        ? scheme.onTertiaryContainer
+        ? palette.onContainer
         : scheme.onSurface;
     return Semantics(
       liveRegion: true,
@@ -1370,6 +1451,7 @@ class FlowSteps extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final palette = ModePalette.of(context, state.mode);
     final steps = stepsFor(state.mode);
     final current = indexOf(state);
     return Padding(
@@ -1388,7 +1470,7 @@ class FlowSteps extends StatelessWidget {
                       height: 5,
                       decoration: BoxDecoration(
                         color: i <= current
-                            ? scheme.primary
+                            ? palette.primary
                             : scheme.outlineVariant.withValues(alpha: 0.6),
                         borderRadius: BorderRadius.circular(3),
                       ),
@@ -1403,14 +1485,14 @@ class FlowSteps extends StatelessWidget {
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: i <= current
-                                ? scheme.primary
+                                ? palette.primary
                                 : scheme.surfaceContainerHighest,
                           ),
                           child: i < current
                               ? Icon(
                                   Icons.check,
                                   size: 11,
-                                  color: scheme.onPrimary,
+                                  color: palette.onPrimary,
                                 )
                               : Text(
                                   '${i + 1}',
@@ -1418,7 +1500,7 @@ class FlowSteps extends StatelessWidget {
                                       ?.copyWith(
                                         fontSize: 10,
                                         color: i == current
-                                            ? scheme.onPrimary
+                                            ? palette.onPrimary
                                             : scheme.onSurfaceVariant,
                                         fontWeight: FontWeight.w700,
                                       ),
@@ -1433,7 +1515,7 @@ class FlowSteps extends StatelessWidget {
                             style: Theme.of(context).textTheme.labelSmall
                                 ?.copyWith(
                                   color: i == current
-                                      ? scheme.primary
+                                      ? palette.primary
                                       : scheme.onSurfaceVariant,
                                   fontWeight: i == current
                                       ? FontWeight.w700
@@ -1546,19 +1628,7 @@ class ScoreBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final good = score >= 7;
-    final mid = score >= 5 && score < 7;
-    final bg = good
-        ? scheme.primaryContainer
-        : mid
-        ? scheme.tertiaryContainer
-        : scheme.errorContainer;
-    final fg = good
-        ? scheme.onPrimaryContainer
-        : mid
-        ? scheme.onTertiaryContainer
-        : scheme.onErrorContainer;
+    final semantic = SemanticColors.forScore(context, score);
     final text = score == score.roundToDouble()
         ? score.toStringAsFixed(0)
         : score.toStringAsFixed(1);
@@ -1566,13 +1636,16 @@ class ScoreBadge extends StatelessWidget {
       key: const Key('scoreBadge'),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
-        color: bg,
+        color: semantic.background,
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: semantic.accent.withValues(alpha: 0.4)),
       ),
       child: Text(
         '$text / 10',
-        style: Theme.of(context).textTheme.titleSmall
-            ?.copyWith(color: fg, fontWeight: FontWeight.w700),
+        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+          color: semantic.foreground,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     );
   }
@@ -1584,19 +1657,54 @@ class LevelMeter extends StatelessWidget {
   final double levelDb;
   final Color? color;
 
+  static const _barWeights = [
+    0.35,
+    0.55,
+    0.75,
+    0.95,
+    0.65,
+    0.85,
+    1.0,
+    0.9,
+    0.6,
+    0.8,
+    0.95,
+    0.7,
+    0.5,
+    0.35,
+  ];
+
   @override
   Widget build(BuildContext context) {
     final v = ((levelDb + 70) / 60).clamp(0.0, 1.0);
     final c = color ?? Theme.of(context).colorScheme.primary;
     return Semantics(
       label: 'Microphone level',
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(4),
-        child: LinearProgressIndicator(
-          value: v,
-          minHeight: 6,
-          color: c,
-          backgroundColor: c.withValues(alpha: 0.2),
+      child: SizedBox(
+        height: 22,
+        child: Row(
+          children: [
+            for (final (i, weight) in _barWeights.indexed)
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    right: i == _barWeights.length - 1 ? 0 : 3,
+                  ),
+                  child: Align(
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 110),
+                      height: 4 + 18 * v * weight,
+                      decoration: BoxDecoration(
+                        color: v * weight > 0.08
+                            ? c
+                            : c.withValues(alpha: 0.25),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

@@ -444,6 +444,13 @@ class AppDatabase extends _$AppDatabase {
             ..orderBy([(a) => OrderingTerm.desc(a.createdAt)]))
           .watch();
 
+  /// All answers saved for [profileId] across all jobs, newest first.
+  Stream<List<SavedAnswer>> watchProfileSavedAnswers(int profileId) =>
+      (select(savedAnswers)
+            ..where((a) => a.profileId.equals(profileId))
+            ..orderBy([(a) => OrderingTerm.desc(a.createdAt)]))
+          .watch();
+
   Future<void> deleteSavedAnswer(int id) =>
       (delete(savedAnswers)..where((a) => a.id.equals(id))).go();
 

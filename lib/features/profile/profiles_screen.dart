@@ -15,21 +15,24 @@ class ProfilesScreen extends ConsumerWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('New profile'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: name,
-              autofocus: true,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Your name'),
-            ),
-            TextField(
-              controller: role,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(labelText: 'Target role'),
-            ),
-          ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: name,
+                autofocus: true,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Your name'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: role,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(labelText: 'Target role'),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(

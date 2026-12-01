@@ -396,11 +396,13 @@ class _PlanCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
                       children: [
                         Text(title, style: theme.textTheme.titleMedium),
-                        if (badge != null) ...[
-                          const SizedBox(width: 8),
+                        if (badge != null)
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 8,
@@ -418,7 +420,6 @@ class _PlanCard extends StatelessWidget {
                               ),
                             ),
                           ),
-                        ],
                       ],
                     ),
                     Text(price, style: theme.textTheme.bodyLarge),

@@ -151,7 +151,7 @@ describe('chat', () => {
     const f = fakeFetch([sse(delta('Hello '), delta('there.'), delta('', 'stop'), '[DONE]')]);
     const res = await chatRequest(env(), f.fn);
     expect(res.status).toBe(200);
-    expect(res.headers.get('X-Model')).toBe('gemini-3.8-flash');
+    expect(res.headers.get('X-Model')).toBe('gemini-3.5-flash-lite');
     expect(res.headers.get('X-Fallback')).toBe('0');
     const text = await res.text();
     expect(text).toContain('"content":"Hello "');
@@ -161,22 +161,22 @@ describe('chat', () => {
     expect(f.calls[0].body.messages[0]).toEqual({ role: 'system', content: 'CV text' });
   });
 
-  it('falls back to the next model, then to Groq', async () => {
+  it('falls back from Gemini to Groq, then to the next Groq model', async () => {
     const f = fakeFetch([
       new Response('{"error":{"message":"quota"}}', { status: 429 }),
       new Response('oops', { status: 503 }),
       sse(delta('From Groq.'), delta('', 'stop')),
     ]);
     const res = await chatRequest(env(), f.fn);
-    expect(res.headers.get('X-Model')).toBe('openai/gpt-oss-120b');
+    expect(res.headers.get('X-Model')).toBe('openai/gpt-oss-20b');
     expect(res.headers.get('X-Fallback')).toBe('1');
     expect(await res.text()).toContain('From Groq.');
     expect(f.calls.map((c) => c.body.model)).toEqual([
-      'gemini-3.8-flash',
       'gemini-3.5-flash-lite',
       'openai/gpt-oss-120b',
+      'openai/gpt-oss-20b',
     ]);
-    expect(f.calls[2].url).toContain('api.groq.com');
+    expect(f.calls[1].url).toContain('api.groq.com');
     expect(f.calls[2].body.include_reasoning).toBe(false);
   });
 
@@ -232,9 +232,9 @@ describe('chat', () => {
 describe('buildBody', () => {
   it('adds reasoning headroom for thinking models only', () => {
     const input = { system: 's', user: 'u', maxOutputTokens: 260, reasoningEffort: 'medium' as const };
-    expect(buildBody('gemini-3.8-flash', input).max_completion_tokens).toBe(260 + 4096);
-    expect(buildBody('gemini-3.8-flash', input).reasoning_effort).toBe('medium');
-    expect(buildBody('gemini-3.8-flash', input).include_reasoning).toBeUndefined();
+    expect(buildBody('gemini-3.5-flash-lite', input).max_completion_tokens).toBe(260 + 4096);
+    expect(buildBody('gemini-3.5-flash-lite', input).reasoning_effort).toBe('medium');
+    expect(buildBody('gemini-3.5-flash-lite', input).include_reasoning).toBeUndefined();
     expect(buildBody('some-other', input).max_completion_tokens).toBe(260);
   });
 });

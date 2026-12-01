@@ -10,11 +10,11 @@ export interface Provider {
 }
 
 export const providers: Record<Provider['id'], Provider> = {
-  // gemini-3.8-flash; the 1.5/2.x lines are shut down.
+  // Primary provider; Groq is the backup.
   gemini: {
     id: 'gemini',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    models: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'],
+    models: ['gemini-3.5-flash-lite'],
     keyName: 'GEMINI_API_KEY',
   },
   groq: {

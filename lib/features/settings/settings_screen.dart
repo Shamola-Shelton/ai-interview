@@ -41,14 +41,16 @@ class SettingsScreen extends ConsumerWidget {
                 leading: const Icon(Icons.format_align_left),
                 title: const Text('Response style'),
                 subtitle: Text(s.responseStyle.description),
-                trailing: DropdownButton<ResponseStyle>(
-                  value: s.responseStyle,
-                  onChanged: (v) =>
-                      notifier.edit((x) => x.copyWith(responseStyle: v)),
-                  items: [
-                    for (final style in ResponseStyle.values)
-                      DropdownMenuItem(value: style, child: Text(style.label)),
-                  ],
+                trailing: DropdownButtonHideUnderline(
+                  child: DropdownButton<ResponseStyle>(
+                    value: s.responseStyle,
+                    onChanged: (v) =>
+                        notifier.edit((x) => x.copyWith(responseStyle: v)),
+                    items: [
+                      for (final style in ResponseStyle.values)
+                        DropdownMenuItem(value: style, child: Text(style.label)),
+                    ],
+                  ),
                 ),
               ),
               ListTile(
@@ -292,14 +294,17 @@ Future<void> _showCustomRulesDialog(
     context: context,
     builder: (ctx) => AlertDialog(
       title: const Text('General rules for the model'),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        minLines: 3,
-        maxLines: 6,
-        decoration: const InputDecoration(
-          hintText: 'e.g. Speak in simple conversational English, highlight my 5 years of backend work, mention trade-offs clearly…',
-          border: OutlineInputBorder(),
+      content: SingleChildScrollView(
+        child: TextField(
+          controller: controller,
+          autofocus: true,
+          minLines: 3,
+          maxLines: 6,
+          decoration: const InputDecoration(
+            hintText:
+                'e.g. Speak in simple conversational English, highlight my 5 years of backend work, mention trade-offs clearly…',
+            border: OutlineInputBorder(),
+          ),
         ),
       ),
       actions: [

@@ -79,6 +79,12 @@ final attemptsProvider = StreamProvider.family<List<Attempt>, int>(
   (ref, questionId) => ref.watch(databaseProvider).watchAttempts(questionId),
 );
 
+final profileSavedAnswersProvider =
+    StreamProvider.family<List<SavedAnswer>, int>(
+      (ref, profileId) =>
+          ref.watch(databaseProvider).watchProfileSavedAnswers(profileId),
+    );
+
 /// Deletes all local data and this install's anonymous id and token.
 Future<void> deleteAllData(WidgetRef ref) async {
   await ref.read(databaseProvider).deleteEverything();

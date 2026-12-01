@@ -422,6 +422,8 @@ void main() {
         expect(find.byKey(const Key('responseStyleBar')), findsOneWidget);
         await tester.tap(find.byKey(const Key('style_brief')));
         await tester.tap(find.byKey(const Key('style_longParagraphs')));
+        await tester.ensureVisible(find.byKey(const Key('style_bullets')));
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('style_bullets')));
         expect(actions.calls, [
           'style:brief',

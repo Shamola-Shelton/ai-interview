@@ -1,17 +1,22 @@
 import 'package:ai_interview/app/app.dart';
 import 'package:ai_interview/audio/mic_permission.dart';
 import 'package:ai_interview/backend/device_auth.dart';
+import 'package:ai_interview/billing/billing_providers.dart';
 import 'package:ai_interview/features/common/rehearsal_banner.dart';
+import 'package:ai_interview/features/home/home_screen.dart';
+import 'package:ai_interview/features/live_session/live_session_screen.dart';
 import 'package:ai_interview/features/onboarding/onboarding_screen.dart';
 import 'package:ai_interview/features/settings/privacy_screen.dart';
 import 'package:ai_interview/features/splash/splash_screen.dart';
 import 'package:ai_interview/session/session_state.dart';
+import 'package:ai_interview/storage/app_settings.dart';
 import 'package:ai_interview/storage/providers.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/billing_fakes.dart';
 import '../support/fakes.dart';
 
 void main() {
@@ -178,4 +183,229 @@ void main() {
     );
     expect(find.text(RehearsalBanner.text), findsOneWidget);
   });
+
+  testWidgets('home screen renders 4 bottom tabs and switches cleanly', (
+    tester,
+  ) async {
+    final db = memoryDb();
+    addTearDown(db.close);
+    final seeded = await seedProfile(db);
+    final settings = AppSettings(
+      rehearsalAcknowledged: true,
+      activeProfileId: seeded.profileId,
+    );
+    for (final e in settings.toMap().entries) {
+      await db.writeSetting(e.key, e.value);
+    }
+
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: (_, _) => null,
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          micPermissionCheckProvider.overrideWithValue(() async => true),
+          billingServiceProvider.overrideWithValue(FakeBilling()),
+          entitlementProvider.overrideWith(FixedEntitlement.new),
+        ],
+        child: const MaterialApp(home: HomeScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('tab_coach')), findsOneWidget);
+    expect(find.byKey(const Key('tab_model')), findsOneWidget);
+    expect(find.byKey(const Key('tab_prep')), findsOneWidget);
+    expect(find.byKey(const Key('tab_history')), findsOneWidget);
+
+    // Tab 0: Coach
+    expect(find.byKey(const Key('launchpad_coach')), findsOneWidget);
+    expect(find.byKey(const Key('startSession_coach')), findsOneWidget);
+
+    // Tab 1: Model Answers
+    await tester.tap(find.byKey(const Key('tab_model')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('launchpad_model')), findsOneWidget);
+    expect(find.byKey(const Key('startSession_model')), findsOneWidget);
+
+    // Tab 2: Prep
+    await tester.tap(find.byKey(const Key('tab_prep')));
+    await tester.pumpAndSettle();
+    expect(find.text('CV & preparation notes'), findsOneWidget);
+    expect(find.text('Target job descriptions'), findsOneWidget);
+    expect(find.text('Saved answers cheat sheet'), findsOneWidget);
+
+    // Tab 3: History
+    await tester.tap(find.byKey(const Key('tab_history')));
+    await tester.pumpAndSettle();
+    expect(find.text('No practice sessions yet.'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('narrow 320x568 screen at 1.25x text scale has no overflows', (
+    tester,
+  ) async {
+    final db = memoryDb();
+    addTearDown(db.close);
+    final seeded = await seedProfile(db);
+    await db.addSavedAnswer(
+      profileId: seeded.profileId,
+      jobDescriptionId: seeded.jobId,
+      question: 'Tell me about a challenging migration.',
+      answer: 'I led the Postgres migration across 4 services with zero downtime.',
+    );
+    await db.createSession(
+      profileId: seeded.profileId,
+      jobDescriptionId: seeded.jobId,
+      mode: 'model',
+      input: 'mic',
+      questionCap: 10,
+    );
+    final settings = AppSettings(
+      rehearsalAcknowledged: true,
+      activeProfileId: seeded.profileId,
+    );
+    for (final e in settings.toMap().entries) {
+      await db.writeSetting(e.key, e.value);
+    }
+
+    tester.view.physicalSize = const Size(640, 1136);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+
+    Widget scaled(Widget child) => MediaQuery(
+      data: const MediaQueryData(textScaler: TextScaler.linear(1.25)),
+      child: child,
+    );
+
+    // 1. HomeScreen across all 4 tabs
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: (_, _) => null,
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          micPermissionCheckProvider.overrideWithValue(() async => true),
+          billingServiceProvider.overrideWithValue(FakeBilling()),
+          entitlementProvider.overrideWith(FixedEntitlement.new),
+        ],
+        child: MaterialApp(home: scaled(const HomeScreen())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final key in const ['tab_model', 'tab_prep', 'tab_history', 'tab_coach']) {
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+    }
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+
+    // 2. OnboardingScreen across all 5 steps
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          micPermissionRequestProvider.overrideWithValue(() async => true),
+        ],
+        child: MaterialApp(home: scaled(const OnboardingScreen())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (var i = 0; i < OnboardingScreen.steps - 1; i++) {
+      await tester.tap(find.byKey(const Key('tourNext')));
+      await tester.pumpAndSettle();
+    }
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+
+    // 3. LiveSessionView (normal + full screen)
+    final actions = _NoopSessionActions();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: scaled(
+          LiveSessionView(
+            state: const SessionViewState(
+              mode: PracticeMode.model,
+              input: InputKind.mic,
+              questionCap: 15,
+              phase: SessionPhase.modelAnswerReady,
+              question: 'Why do you want to work here?',
+              modelAnswer: 'I admire the engineering craft and product impact.',
+              modelAnswerVisible: true,
+              freeSecondsLeft: 45,
+            ),
+            actions: actions,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('fullScreenButton')));
+    await tester.pump();
+    expect(find.byKey(const Key('fullScreenView')), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: scaled(
+          LiveSessionView(
+            state: const SessionViewState(
+              mode: PracticeMode.model,
+              input: InputKind.mic,
+              questionCap: 15,
+              phase: SessionPhase.listening,
+              livePartial: 'Tell me about a time you solved a hard scaling bug',
+            ),
+            actions: actions,
+            initialFullScreen: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('fullScreenView')), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+}
+
+class _NoopSessionActions implements SessionActions {
+  @override
+  Future<void> submitTypedQuestion(String text) async {}
+  @override
+  Future<void> treatAsQuestion([String? text]) async {}
+  @override
+  void toggleModelAnswer() {}
+  @override
+  Future<void> refineModelAnswer(AnswerRefinement refinement) async {}
+  @override
+  Future<void> saveModelAnswer() async {}
+  @override
+  void setResponseStyle(ResponseStyle style) {}
+  @override
+  Future<void> finishAnswer() async {}
+  @override
+  Future<void> submitTypedAnswer(String text) async {}
+  @override
+  Future<void> retry() async {}
+  @override
+  Future<void> retryLlm() async {}
+  @override
+  Future<void> nextQuestion() async {}
+  @override
+  Future<void> finishSessionReview() async {}
+  @override
+  Future<void> restartListening() async {}
+  @override
+  void dismissNotice() {}
+  @override
+  Future<void> end() async {}
+  @override
+  void setForeground({required bool foreground}) {}
+  @override
+  Future<void> paywallClosed({required bool premium}) async {}
 }

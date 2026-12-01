@@ -22,9 +22,9 @@
   //   npx wrangler secret put GOOGLE_PLAY_SERVICE_ACCOUNT_JSON  (see docs/play-billing-setup.md)
   // For `wrangler dev`, put the same names in backend/.dev.vars (git-ignored).
   "vars": {
-    // Providers tried in order; one without a key is skipped. Gemini is off
-    // for now; use "gemini,groq" once a working Gemini key is added.
-    "PROVIDER_ORDER": "groq",
+    // Providers tried in order; one without a key is skipped, so Groq alone
+    // is used until the GEMINI_API_KEY secret is set.
+    "PROVIDER_ORDER": "gemini,groq",
     // Model-answer and coaching calls per install per UTC day.
     "DEVICE_DAILY_LIMIT": "150",
     // Burst guard per install.

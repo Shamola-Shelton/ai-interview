@@ -1,7 +1,7 @@
 name: ai_interview
 description: "On-device interview rehearsal coach (practice only)."
 publish_to: 'none'
-version: 1.0.0+2
+version: 1.0.1+4
 
 environment:
   sdk: ^3.13.7

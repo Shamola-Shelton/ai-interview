@@ -60,7 +60,17 @@ class FirebaseTelemetry implements Telemetry {
 
   @override
   void event(String name, [Map<String, Object>? parameters]) {
-    unawaited(_analytics.logEvent(name: name, parameters: parameters));
+    unawaited(_logEvent(name, parameters));
+  }
+
+  // An analytics problem (such as a name Firebase reserves, like
+  // "session_start") must never take the app down: report it as non-fatal.
+  Future<void> _logEvent(String name, Map<String, Object>? parameters) async {
+    try {
+      await _analytics.logEvent(name: name, parameters: parameters);
+    } on Object catch (e, s) {
+      recordError(e, s);
+    }
   }
 }
 
