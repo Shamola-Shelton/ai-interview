@@ -4,7 +4,7 @@ A Flutter app for **practising** job interviews. Play a recorded or mock
 interview on your computer and keep your phone nearby. The app listens,
 transcribes the interviewer's questions **on the phone**, and then either
 coaches your spoken answer (Mode 1) or gives you a tailored model answer to
-study and deliver (Mode 2). Output is text on screen.
+study (Mode 2). Output is text on screen.
 
 > **Rehearsal only.** This app is for practice with recorded or mock
 > interviews. It is **not** for use during real interviews. The notice is shown
@@ -47,11 +47,17 @@ using on-device measurements (word count, words per minute, filler words).
 Retry the same question as often as you like; every attempt is stored and the
 retry prompt includes your previous attempt.
 
-**Mode 2: model answer, then deliver.** A detected question generates a model
-answer tailored to your CV and the job. You study it, tap "I'm ready", and it
-is **hidden** while you deliver it from memory. The LLM then compares your
-delivery with the model answer: key points covered, pacing, filler words, and
-anything that drifts from your CV.
+**Mode 2: model answer.** The app listens for the interviewer's question and
+streams a model answer tailored to your CV and the job. Read it, then tap
+**Next question** when you are done; the app goes back to listening. You do
+not answer out loud in this mode. While an answer is on screen you can:
+
+- refine it: *Different example*, *Shorter*, *More technical* or
+  *More specific* (each regenerates the answer),
+- save it to your saved answers,
+- hide or show it.
+
+At the end of the session a review lists every question with its model answer.
 
 Both modes share one listening pipeline; only the prompts and UI flow differ.
 If voice is unavailable (no mic permission, unsupported CPU) the session
@@ -126,7 +132,7 @@ The same disclosure is in the app (Settings → Privacy details).
 - Groq's free tier at the time of writing: about 30 requests/minute, 1,000
   requests/day, 8,000 tokens/minute, 200,000 tokens/day per model. Check
   <https://console.groq.com/docs/rate-limits> for your current limits.
-- Mode 1 uses 1 LLM call per answer; Mode 2 uses 2 per question. The live
+- Mode 1 uses 1 LLM call per answer; Mode 2 uses 1 per question, plus 1 for each refinement. The live
   screen shows `Q used/cap · LLM calls`, and a per-session question cap
   (default 10, up to 30) is enforced.
 - **Cached prefix.** CV, job description and rules go in a system message that
