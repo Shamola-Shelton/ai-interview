@@ -195,6 +195,29 @@ AudioSource → UtteranceSegmenter(Vad) → Transcriber → TurnAssigner → Que
   speech in CI. Use Settings → "Test transcription with a WAV file" to run any
   16-bit PCM WAV through the real VAD + whisper + detector path on a device.
 
+## Answer evaluation set
+
+`tool/eval/dataset.dart` holds 200 interview questions in 11 categories
+(intro, motivation, behavioral, setback, leadership, situational, role
+knowledge, culture, logistics, curveballs, small talk) and 6 fictional
+candidates with rich, thin and empty CVs. `tool/eval_answers.dart` runs them
+through the backend and scores each answer (length, CV specifics, invented
+figures, buzzwords, filler openings).
+
+```sh
+cd backend && npx wrangler dev                       # in one terminal
+dart run tool/eval_answers.dart                      # 12 questions per candidate
+dart run tool/eval_answers.dart --full               # all 200 for every candidate
+dart run tool/eval_answers.dart --candidate=nocv --category=setback
+dart run tool/eval_answers.dart --creative           # the opt-in invention mode
+```
+
+Run it before changing a prompt or switching models. Save a summary as a
+baseline, then compare: `--out=build/eval/baseline.json` first, and later
+`--baseline=build/eval/baseline.json` exits with code 1 if any rate drops by
+more than `--tolerance` points (default 5). The dataset itself is checked by
+`test/unit/eval_dataset_test.dart` and needs no network.
+
 ## Project layout
 
 ```

@@ -103,7 +103,6 @@ void main() {
       questionCap: 3,
       responseStyle: ResponseStyle.bullets,
       customInstructions: 'Keep it natural.',
-      cvOnly: true,
       guideDismissed: true,
     );
     for (final e in s.toMap().entries) {

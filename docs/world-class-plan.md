@@ -10,7 +10,8 @@ Decisions
 
 ## 1. Foundations (weeks 1-2)
 - [x] Grounded by default; "Answer source" toggle on the setup screen for both modes.
-- [ ] 200-question eval set across roles and CV quality, run before every prompt or model change (extend `lib/eval`, `tool/eval_answers.dart`), plus an LLM-judge pass.
+- [x] 200-question eval set across roles and CV quality, with a baseline comparison that fails on regressions (`tool/eval/dataset.dart`, `tool/eval_answers.dart`).
+- [ ] First real baseline run against the live backend, and an LLM-judge pass for relevance and naturalness.
 - [ ] Split `live_session_screen.dart` (1,796 lines) and `session_engine.dart` (956 lines).
 - [ ] Funnel analytics: install, first session, first feedback, paywall view, purchase, week-4 return.
 
