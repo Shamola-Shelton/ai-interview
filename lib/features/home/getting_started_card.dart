@@ -70,7 +70,7 @@ class GettingStartedCard extends ConsumerWidget {
         title: 'Add your CV',
         hint:
             'So answers are about you. Paste it or import a file. Without '
-            'one, the AI invents a background.',
+            'one, answers stay general.',
         action: 'Add CV',
         onTap: () => go(
           profile == null ? Routes.profiles : Routes.profile(profile.id),

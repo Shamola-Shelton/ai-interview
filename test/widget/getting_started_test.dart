@@ -103,7 +103,7 @@ void main() {
     expect(find.byKey(const Key('stepAction_cv')), findsOneWidget);
     // Only the current step shows its hint and button.
     expect(find.byKey(const Key('stepAction_job')), findsNothing);
-    expect(find.textContaining('invents a background'), findsOneWidget);
+    expect(find.textContaining('answers stay general'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('stepAction_cv')));
     await tester.pumpAndSettle();

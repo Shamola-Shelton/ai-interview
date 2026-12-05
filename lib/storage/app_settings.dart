@@ -12,7 +12,7 @@ class AppSettings {
     this.energyThresholdDb = -45,
     this.responseStyle = ResponseStyle.short,
     this.customInstructions = '',
-    this.cvOnly = false,
+    this.cvOnly = true,
     this.crashReports = true,
     this.guideDismissed = false,
   });
@@ -32,7 +32,10 @@ class AppSettings {
       energyThresholdDb: i('energyThresholdDb') ?? -45,
       responseStyle: ResponseStyle.fromName(m['responseStyle']),
       customInstructions: m['customInstructions'] ?? '',
-      cvOnly: m['cvOnly'] == 'true',
+      // Grounded unless the user chose creative examples. The older
+      // 'cvOnly' key is ignored on purpose: it defaulted to off, so every
+      // saved value was 'false' and says nothing about what the user chose.
+      cvOnly: m['grounding'] != 'creative',
       crashReports: m['crashReports'] != 'false',
       guideDismissed: m['guideDismissed'] == 'true',
     );
@@ -63,8 +66,9 @@ class AppSettings {
   /// User-defined general rules / custom prompt on how the model should respond.
   final String customInstructions;
 
-  /// Answers may only use facts from the CV and notes. Off by default: the
-  /// AI invents believable details to give the strongest possible answer.
+  /// Grounded (the default): answers may only use facts from the CV and
+  /// notes. False is the opt-in "creative examples" mode, where the AI may
+  /// invent believable details to fill gaps.
   final bool cvOnly;
 
   /// Send anonymous crash reports and usage statistics (on by default).
@@ -84,7 +88,7 @@ class AppSettings {
     'energyThresholdDb': '$energyThresholdDb',
     'responseStyle': responseStyle.name,
     'customInstructions': customInstructions,
-    'cvOnly': '$cvOnly',
+    'grounding': cvOnly ? 'grounded' : 'creative',
     'crashReports': '$crashReports',
     'guideDismissed': '$guideDismissed',
   };

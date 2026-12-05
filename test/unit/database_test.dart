@@ -120,7 +120,11 @@ void main() {
     expect(back.cvOnly, isTrue);
     expect(back.guideDismissed, isTrue);
     expect(AppSettings.fromMap({}).guideDismissed, isFalse);
-    expect(AppSettings.fromMap({}).cvOnly, isFalse);
+    expect(AppSettings.fromMap({}).cvOnly, isTrue);
+    // Settings saved by older versions wrote cvOnly=false by default, which
+    // must not switch users to creative mode.
+    expect(AppSettings.fromMap({'cvOnly': 'false'}).cvOnly, isTrue);
+    expect(AppSettings.fromMap({'grounding': 'creative'}).cvOnly, isFalse);
     expect(AppSettings.fromMap({}).silenceWindowMs, 700);
     expect(AppSettings.fromMap({}).speechModelId, 'fast');
     expect(AppSettings.fromMap({}).responseStyle, ResponseStyle.short);

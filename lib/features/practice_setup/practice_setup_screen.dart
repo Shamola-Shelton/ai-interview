@@ -373,6 +373,62 @@ class _ModeLaunchpadViewState extends ConsumerState<ModeLaunchpadView> {
                   ),
                 ),
               ),
+              const SizedBox(height: 12),
+              Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Answer source',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<bool>(
+                          key: const Key('groundingToggle'),
+                          showSelectedIcon: false,
+                          segments: const [
+                            ButtonSegment(
+                              value: true,
+                              icon: Icon(Icons.fact_check_outlined),
+                              label: Text('My real CV'),
+                            ),
+                            ButtonSegment(
+                              value: false,
+                              icon: Icon(Icons.auto_awesome_outlined),
+                              label: Text('Creative examples'),
+                            ),
+                          ],
+                          selected: {cvOnly},
+                          onSelectionChanged: (v) =>
+                              setState(() => _cvOnly = v.first),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        cvOnly
+                            ? 'Every claim comes from your CV and notes. '
+                                  'Nothing is invented, so you can say every '
+                                  'word honestly.'
+                            : 'The AI may invent believable examples where '
+                                  'your CV has gaps. They are for practice '
+                                  'only: do not present invented details as '
+                                  'your own experience.',
+                        key: const Key('groundingHelp'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
               if (_mode == PracticeMode.model) ...[
                 const SizedBox(height: 12),
                 Card(
@@ -454,28 +510,6 @@ class _ModeLaunchpadViewState extends ConsumerState<ModeLaunchpadView> {
                         ),
                         value: _startFullScreen,
                         onChanged: (v) => setState(() => _startFullScreen = v),
-                      ),
-                      Divider(
-                        height: 1,
-                        color: scheme.outlineVariant.withValues(alpha: 0.6),
-                      ),
-                      SwitchListTile(
-                        key: const Key('cvOnlySwitch'),
-                        secondary: Icon(
-                          Icons.fact_check_outlined,
-                          color: palette.primary,
-                        ),
-                        title: const Text('Only use facts from my CV'),
-                        subtitle: Text(
-                          cvOnly
-                              ? 'On: no invented details. Answers stay '
-                                    'plainer where your CV is thin.'
-                              : 'Off: the AI may invent believable details '
-                                    'where your CV has gaps. Verify invented '
-                                    'details before real use.',
-                        ),
-                        value: cvOnly,
-                        onChanged: (v) => setState(() => _cvOnly = v),
                       ),
                     ],
                   ),
