@@ -92,6 +92,32 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ),
               ),
+              ListTile(
+                title: const Text('Theme'),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: SegmentedButton<String>(
+                    key: const Key('themeMode'),
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 'system', label: Text('System')),
+                      ButtonSegment(value: 'light', label: Text('Light')),
+                      ButtonSegment(value: 'dark', label: Text('Dark')),
+                    ],
+                    selected: {s.themeMode},
+                    onSelectionChanged: (v) =>
+                        notifier.edit((x) => x.copyWith(themeMode: v.first)),
+                  ),
+                ),
+              ),
+              SwitchListTile(
+                key: const Key('highContrast'),
+                title: const Text('High contrast'),
+                subtitle: const Text('Stronger colours and outlines'),
+                value: s.highContrast,
+                onChanged: (v) =>
+                    notifier.edit((x) => x.copyWith(highContrast: v)),
+              ),
               const SectionHeader('Speech recognition (on-device)'),
               for (final model in speechModels)
                 _SpeechModelTile(

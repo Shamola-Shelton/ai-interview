@@ -15,25 +15,42 @@ class StatusBar extends StatelessWidget {
       s.usesMic
           ? (Icons.hearing, 'Listening for a question')
           : (Icons.keyboard_outlined, 'Waiting for a question'),
-    SessionPhase.generatingModelAnswer => (
-      Icons.auto_awesome,
-      'Question detected · generating model answer',
-    ),
+    // "Thinking" until the first words arrive, then "writing", so a slow
+    // first token never looks like a frozen screen.
+    SessionPhase.generatingModelAnswer =>
+      s.modelAnswer.isEmpty
+          ? (Icons.psychology_outlined, 'Question detected · thinking')
+          : (Icons.edit_note, 'Writing the model answer'),
     SessionPhase.modelAnswerReady => (Icons.auto_awesome, 'Model answer ready'),
     SessionPhase.userTurn => (Icons.mic, 'Your turn'),
     SessionPhase.finishing => (Icons.hourglass_bottom, 'Finishing transcript'),
-    SessionPhase.generatingFeedback => (
-      Icons.auto_awesome,
-      'Generating feedback',
-    ),
+    SessionPhase.generatingFeedback =>
+      s.output.isEmpty
+          ? (Icons.psychology_outlined, 'Reading your answer')
+          : (Icons.edit_note, 'Writing feedback'),
     SessionPhase.review => (Icons.fact_check_outlined, 'Review'),
     SessionPhase.ended => (Icons.check_circle_outline, 'Session ended'),
+  };
+
+  /// What the user can do right now, in a few words; null when nothing.
+  static String? hint(SessionViewState s) => switch (s.phase) {
+    SessionPhase.listening when s.usesMic =>
+      'Play or read the question aloud',
+    SessionPhase.listening => 'Type the question below',
+    SessionPhase.userTurn when s.usesMic =>
+      "Answer out loud. Pause or tap I'm done when finished",
+    SessionPhase.userTurn => 'Type your answer, then send it',
+    SessionPhase.modelAnswerReady => 'Tap Next question when ready',
+    SessionPhase.review when s.mode == PracticeMode.coach =>
+      'Try again or move to the next question',
+    _ => null,
   };
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final (icon, label) = describe(state);
+    final tip = hint(state);
     final yourTurn = state.phase == SessionPhase.userTurn;
     final working =
         state.phase == SessionPhase.preparing ||
@@ -56,7 +73,9 @@ class StatusBar extends StatelessWidget {
       liveRegion: true,
       label: label,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 250),
         margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
@@ -88,11 +107,25 @@ class StatusBar extends StatelessWidget {
                       style: Theme.of(context).textTheme.bodySmall
                           ?.copyWith(color: fg),
                     )
-                  else if (listening)
+                  else if (tip != null && !listening)
+                    Text(
+                      tip,
+                      key: const Key('statusHint'),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: fg),
+                    ),
+                  if (state.status.isEmpty && listening) ...[
+                    Text(
+                      tip!,
+                      key: const Key('statusHint'),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: fg),
+                    ),
                     Padding(
                       padding: const EdgeInsets.only(top: 6, right: 8),
                       child: LevelMeter(levelDb: state.levelDb, color: fg),
                     ),
+                  ],
                 ],
               ),
             ),
@@ -242,17 +275,24 @@ class _PulseIconState extends State<PulseIcon>
   );
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.active) _controller.repeat();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
   }
 
   @override
   void didUpdateWidget(PulseIcon old) {
     super.didUpdateWidget(old);
-    if (widget.active && !_controller.isAnimating) {
+    _sync();
+  }
+
+  /// Pulses only while active, and never when the user asked the system to
+  /// reduce motion.
+  void _sync() {
+    final animate = widget.active && !MediaQuery.disableAnimationsOf(context);
+    if (animate && !_controller.isAnimating) {
       _controller.repeat();
-    } else if (!widget.active && _controller.isAnimating) {
+    } else if (!animate && _controller.isAnimating) {
       _controller
         ..stop()
         ..value = 0;

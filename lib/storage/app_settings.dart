@@ -17,6 +17,8 @@ class AppSettings {
     this.guideDismissed = false,
     this.interviewDate,
     this.textScale = 1,
+    this.themeMode = 'system',
+    this.highContrast = false,
   });
 
   factory fromMap(Map<String, String> m) {
@@ -41,6 +43,10 @@ class AppSettings {
       crashReports: m['crashReports'] != 'false',
       guideDismissed: m['guideDismissed'] == 'true',
       interviewDate: DateTime.tryParse(m['interviewDate'] ?? ''),
+      themeMode: const ['light', 'dark'].contains(m['themeMode'])
+          ? m['themeMode']!
+          : 'system',
+      highContrast: m['highContrast'] == 'true',
       textScale: _clampScale(double.tryParse(m['textScale'] ?? '')),
     );
   }
@@ -93,6 +99,12 @@ class AppSettings {
   /// App-wide text size, on top of the system font size.
   final double textScale;
 
+  /// 'system', 'light' or 'dark'.
+  final String themeMode;
+
+  /// Stronger colours and outlines, also used when the system asks for it.
+  final bool highContrast;
+
   Map<String, String> toMap() => {
     'settingsVersion': '$settingsVersion',
     'rehearsalAcknowledged': '$rehearsalAcknowledged',
@@ -108,6 +120,8 @@ class AppSettings {
     'crashReports': '$crashReports',
     'guideDismissed': '$guideDismissed',
     'textScale': '$textScale',
+    'themeMode': themeMode,
+    'highContrast': '$highContrast',
     'interviewDate': interviewDate == null
         ? ''
         : interviewDate!.toIso8601String().substring(0, 10),
@@ -130,6 +144,8 @@ class AppSettings {
     DateTime? interviewDate,
     bool clearInterviewDate = false,
     double? textScale,
+    String? themeMode,
+    bool? highContrast,
   }) => AppSettings(
     rehearsalAcknowledged: rehearsalAcknowledged ?? this.rehearsalAcknowledged,
     activeProfileId: clearActiveProfile
@@ -149,5 +165,7 @@ class AppSettings {
         ? null
         : interviewDate ?? this.interviewDate,
     textScale: textScale ?? this.textScale,
+    themeMode: themeMode ?? this.themeMode,
+    highContrast: highContrast ?? this.highContrast,
   );
 }

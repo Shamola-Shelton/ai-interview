@@ -182,7 +182,7 @@ void main() {
       SessionPhase.listening: 'Listening for a question',
       SessionPhase.userTurn: 'Your turn',
       SessionPhase.finishing: 'Finishing transcript',
-      SessionPhase.generatingFeedback: 'Generating feedback',
+      SessionPhase.generatingFeedback: 'Reading your answer',
       SessionPhase.review: 'Review',
       SessionPhase.ended: 'Session ended',
     };
@@ -202,6 +202,60 @@ void main() {
         ),
       );
       expect(status(tester), contains('Question detected'));
+    });
+
+    testWidgets('thinking turns into writing once words arrive', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        base().copyWith(
+          phase: SessionPhase.generatingFeedback,
+          question: 'Why?',
+          output: 'Score: 7',
+        ),
+      );
+      expect(status(tester), 'Writing feedback');
+      await pump(
+        tester,
+        base(mode: PracticeMode.model).copyWith(
+          phase: SessionPhase.generatingModelAnswer,
+          question: 'Why?',
+          modelAnswer: 'I',
+        ),
+      );
+      expect(status(tester), 'Writing the model answer');
+    });
+
+    testWidgets('says what to do next', (tester) async {
+      await pump(
+        tester,
+        base().copyWith(phase: SessionPhase.userTurn, question: 'Why?'),
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const Key('statusHint'))).data,
+        contains("I'm done"),
+      );
+    });
+
+    testWidgets('no pulsing when the system asks for less motion', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: MaterialApp(
+            home: Scaffold(
+              body: StatusBar(
+                state: base().copyWith(phase: SessionPhase.userTurn),
+              ),
+            ),
+          ),
+        ),
+      );
+      // pumpAndSettle would time out on a repeating animation.
+      await tester.pumpAndSettle();
+      expect(find.text('Your turn'), findsOneWidget);
     });
 
     testWidgets('typed input says waiting, not listening', (tester) async {

@@ -119,13 +119,23 @@ class SemanticColors {
   final Color accent;
 }
 
-ThemeData buildTheme(Brightness brightness) {
+/// The app theme. [highContrast] uses the strongest contrast the seed
+/// scheme offers, pure black or white surfaces and visible outlines.
+ThemeData buildTheme(Brightness brightness, {bool highContrast = false}) {
   final isDark = brightness == Brightness.dark;
   final baseScheme = ColorScheme.fromSeed(
     seedColor: const Color(0xFF0F766E),
     brightness: brightness,
+    contrastLevel: highContrast ? 1 : 0,
   );
-  final scheme = isDark
+  final scheme = highContrast
+      ? baseScheme.copyWith(
+          surface: isDark ? Colors.black : Colors.white,
+          onSurface: isDark ? Colors.white : Colors.black,
+          onSurfaceVariant: isDark ? Colors.white : Colors.black,
+          outlineVariant: baseScheme.outline,
+        )
+      : isDark
       ? baseScheme.copyWith(
           surface: const Color(0xFF0B1120),
           surfaceContainerLow: const Color(0xFF1E293B),

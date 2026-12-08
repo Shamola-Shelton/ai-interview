@@ -12,11 +12,20 @@ class InterviewRehearsalApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(telemetryBootstrapProvider);
-    final textScale = ref.watch(settingsProvider).value?.textScale ?? 1;
+    final settings = ref.watch(settingsProvider).value;
+    final textScale = settings?.textScale ?? 1;
+    final contrast = settings?.highContrast ?? false;
     return MaterialApp.router(
       title: 'AI Interview',
-      theme: buildTheme(Brightness.light),
-      darkTheme: buildTheme(Brightness.dark),
+      theme: buildTheme(Brightness.light, highContrast: contrast),
+      darkTheme: buildTheme(Brightness.dark, highContrast: contrast),
+      highContrastTheme: buildTheme(Brightness.light, highContrast: true),
+      highContrastDarkTheme: buildTheme(Brightness.dark, highContrast: true),
+      themeMode: switch (settings?.themeMode) {
+        'light' => ThemeMode.light,
+        'dark' => ThemeMode.dark,
+        _ => ThemeMode.system,
+      },
       routerConfig: ref.watch(routerProvider),
       builder: (context, child) {
         final media = MediaQuery.of(context);
