@@ -1,4 +1,5 @@
 import 'package:ai_interview/billing/usage_client.dart';
+import 'package:ai_interview/llm/coach_feedback.dart';
 import 'package:ai_interview/llm/llm_client.dart';
 import 'package:ai_interview/session/listening_pipeline.dart';
 import 'package:ai_interview/session/session_engine.dart';
@@ -878,6 +879,104 @@ void main() {
       expect(engine.state.modelAnswer, contains('Fine answer'));
       await engine.end();
       expect(engine.state.phase, SessionPhase.ended);
+    });
+  });
+
+  group('Mode 1 structured feedback', () {
+    String reply({String rewrite = 'I led the migration to Postgres.'}) =>
+        'Score: 7/10 Clear.\n'
+        'Structure: 6/10 Result missing.\n'
+        'Specificity: 8/10 Named Postgres.\n'
+        'Quote: "I led a migration" -> owns the work\n'
+        'Rewrite: $rewrite\n'
+        'Next: End on the result.';
+
+    test('the scores are kept with the attempt', () async {
+      llm.respond(reply());
+      make(PracticeMode.coach, cvOnly: true);
+      await engine.start();
+      await engine.submitTypedQuestion('Tell me about a project.');
+      await engine.submitTypedAnswer('I led a migration to Postgres.');
+
+      final attempt = engine.state.attempts.single;
+      expect(attempt.score, 7);
+      expect(attempt.dimensions[FeedbackDimension.structure], 6);
+      expect(attempt.dimensions[FeedbackDimension.specificity], 8);
+      expect(attempt.dimensions, isNot(contains(FeedbackDimension.delivery)));
+    });
+
+    test('each retry keeps its own scores', () async {
+      llm
+        ..respond(reply())
+        ..respond(reply().replaceFirst('7/10', '9/10'));
+      make(PracticeMode.coach, cvOnly: true);
+      await engine.start();
+      await engine.submitTypedQuestion('Tell me about a project.');
+      await engine.submitTypedAnswer('I led a migration to Postgres.');
+      await engine.retry();
+      await engine.submitTypedAnswer('I led the Postgres migration end to end.');
+
+      expect(engine.state.attempts.map((a) => a.score), [7, 9]);
+    });
+
+    test('plain feedback still works and leaves the score empty', () async {
+      llm.respond('You did fine.');
+      make(PracticeMode.coach, cvOnly: true);
+      await engine.start();
+      await engine.submitTypedQuestion('Tell me about a project.');
+      await engine.submitTypedAnswer('I led a migration to Postgres.');
+
+      expect(engine.state.phase, SessionPhase.review);
+      expect(engine.state.attempts.single.score, isNull);
+      expect(engine.state.feedbackWarnings, isEmpty);
+    });
+
+    test('a rewrite with a figure from nowhere is flagged', () async {
+      llm.respond(reply(rewrite: 'I led the migration and cut latency by 35%.'));
+      make(PracticeMode.coach, cvOnly: true);
+      await engine.start();
+      await engine.submitTypedQuestion('Tell me about a project.');
+      await engine.submitTypedAnswer('I led a migration to Postgres.');
+
+      expect(engine.state.feedbackWarnings, hasLength(1));
+      expect(engine.state.feedbackWarnings.single, contains('35%'));
+      expect(engine.state.feedbackWarnings.single, contains('not in your CV'));
+    });
+
+    test('a figure the user said themselves is not flagged', () async {
+      llm.respond(reply(rewrite: 'I led the migration and cut latency by 35%.'));
+      make(PracticeMode.coach, cvOnly: true);
+      await engine.start();
+      await engine.submitTypedQuestion('Tell me about a project.');
+      await engine.submitTypedAnswer('I cut latency by 35% in the migration.');
+
+      expect(engine.state.feedbackWarnings, isEmpty);
+    });
+
+    test('creative mode does not flag invented figures', () async {
+      llm.respond(reply(rewrite: 'I led the migration and cut latency by 35%.'));
+      make(PracticeMode.coach);
+      await engine.start();
+      await engine.submitTypedQuestion('Tell me about a project.');
+      await engine.submitTypedAnswer('I led a migration to Postgres.');
+
+      expect(engine.state.feedbackWarnings, isEmpty);
+    });
+
+    test('warnings clear when the next attempt starts', () async {
+      llm.respond(reply(rewrite: 'I cut latency by 35%.'));
+      make(PracticeMode.coach, cvOnly: true);
+      await engine.start();
+      await engine.submitTypedQuestion('Tell me about a project.');
+      await engine.submitTypedAnswer('I led a migration to Postgres.');
+      expect(engine.state.feedbackWarnings, isNotEmpty);
+
+      llm.respond('Score: 8/10');
+      await engine.retry();
+      expect(engine.state.phase, SessionPhase.userTurn);
+      expect(engine.state.feedbackWarnings, isEmpty);
+      await engine.submitTypedAnswer('I led the Postgres migration.');
+      expect(engine.state.feedbackWarnings, isEmpty);
     });
   });
 }

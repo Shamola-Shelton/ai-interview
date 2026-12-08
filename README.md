@@ -42,10 +42,24 @@ LLM.
 
 **Mode 1: answer, then coach.** A detected question triggers a chime and a
 "Your turn" cue. Your answer is recorded until silence (default 3 s), then
-transcribed. The LLM scores it against your CV, the job description and STAR,
+transcribed. The LLM coaches it against your CV, the job description and STAR,
 using on-device measurements (word count, words per minute, filler words).
-Retry the same question as often as you like; every attempt is stored and the
-retry prompt includes your previous attempt.
+The feedback streams in and is shown as:
+
+- an overall score and four scores (structure, specificity, relevance,
+  delivery), each with a one-line reason,
+- quotes of your own words, with what each did for the answer. A quote is
+  only shown if it really appears in what you said,
+- what from your CV you could have used,
+- a rewrite of your weakest part, which you can copy. In the default
+  grounded mode, figures in the rewrite that are not in your CV or your
+  answer are flagged,
+- the one thing to change next, and how you differ from your last attempt.
+
+Retry the same question as often as you like; every attempt is stored with
+its scores, the retry prompt includes your previous attempt, and the attempts
+card shows how the scores moved. If the model ignores the format the feedback
+is shown as plain text. The format is read by `lib/llm/coach_feedback.dart`.
 
 **Mode 2: model answer.** The app listens for the interviewer's question and
 streams a model answer tailored to your CV and the job. Read it, then tap
@@ -212,7 +226,14 @@ dart run tool/eval_answers.dart --candidate=nocv --category=setback
 dart run tool/eval_answers.dart --creative           # the opt-in invention mode
 ```
 
-Run it before changing a prompt or switching models. Save a summary as a
+`tool/eval_feedback.dart` does the same for the Mode 1 coach, on eight sample
+answers of known quality (`tool/eval/feedback_cases.dart`). It reports whether
+the format was followed, whether every quote is real, whether the rewrite stays
+inside the candidate's facts, and whether strong answers score at least 2
+points above weak ones. It takes the same `--baseline` and `--tolerance`
+options.
+
+Run both before changing a prompt or switching models. Save a summary as a
 baseline, then compare: `--out=build/eval/baseline.json` first, and later
 `--baseline=build/eval/baseline.json` exits with code 1 if any rate drops by
 more than `--tolerance` points (default 5). The dataset itself is checked by

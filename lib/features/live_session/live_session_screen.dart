@@ -295,7 +295,10 @@ class _LiveSessionViewState extends State<LiveSessionView>
                     AnswerCard(state: s, actions: a),
                   if (s.output.isNotEmpty ||
                       s.phase == SessionPhase.generatingFeedback)
-                    OutputCard(state: s, actions: a),
+                    if (FeedbackCard.applies(s))
+                      FeedbackCard(state: s, actions: a)
+                    else
+                      OutputCard(state: s, actions: a),
                   if (s.attempts.length > 1) AttemptsCard(state: s, actions: a),
                   if (s.phase == SessionPhase.review)
                     ReviewActions(state: s, actions: a),

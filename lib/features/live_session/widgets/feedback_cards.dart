@@ -1,4 +1,8 @@
+import 'package:ai_interview/app/theme.dart';
+import 'package:ai_interview/features/live_session/widgets/feedback_view.dart';
 import 'package:ai_interview/features/live_session/widgets/status_widgets.dart';
+import 'package:ai_interview/llm/coach_feedback.dart';
+import 'package:ai_interview/session/attempt_progress.dart';
 import 'package:ai_interview/session/session_state.dart';
 import 'package:flutter/material.dart';
 
@@ -60,7 +64,55 @@ class OutputCard extends StatelessWidget {
   }
 }
 
-/// Words, pace and fillers for every attempt at the question.
+/// Mode 1 feedback as scores, quotes and a rewrite. Falls back to
+/// [OutputCard] when the reply does not follow the format.
+class FeedbackCard extends StatelessWidget {
+  const FeedbackCard({required this.state, required this.actions, super.key});
+
+  final SessionViewState state;
+  final SessionActions actions;
+
+  /// Whether [output] is in the structured format, so this card applies.
+  static bool applies(SessionViewState s) =>
+      s.mode == PracticeMode.coach && CoachFeedback.parse(s.output).isStructured;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final feedback = CoachFeedback.parse(state.output);
+    return Card(
+      key: const Key('outputCard'),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.insights, size: 18, color: theme.colorScheme.primary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text('Feedback', style: theme.textTheme.labelLarge),
+                ),
+                if (feedback.overall != null)
+                  ScoreBadge(score: feedback.overall!),
+              ],
+            ),
+            const SizedBox(height: 10),
+            FeedbackView(
+              feedback: feedback,
+              answer: state.answerText,
+              warnings: state.feedbackWarnings,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Scores, words, pace and fillers for every attempt at the question, and how
+/// the scores moved since the first scored attempt.
 class AttemptsCard extends StatelessWidget {
   const AttemptsCard({required this.state, required this.actions, super.key});
 
@@ -81,10 +133,14 @@ class AttemptsCard extends StatelessWidget {
           const SizedBox(height: 4),
           for (final at in s.attempts)
             Text(
-              '#${at.attemptNo}: ${at.metrics.wordCount} words'
+              '#${at.attemptNo}: '
+              '${at.score == null ? '' : '${_fmt(at.score!)}/10, '}'
+              '${at.metrics.wordCount} words'
               '${at.metrics.wordsPerMinute == null ? '' : ', ${at.metrics.wordsPerMinute} wpm'}'
               ', ${at.metrics.fillerCount} fillers',
             ),
+          if (AttemptProgress.of(s.attempts) case final progress?)
+            _ProgressSummary(progress: progress),
         ],
       ),
     ),
@@ -233,6 +289,58 @@ class SessionReviewSection extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+String _fmt(double v) =>
+    v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+
+String _signed(double v) => '${v > 0 ? '+' : v < 0 ? '−' : '±'}${_fmt(v.abs())}';
+
+class _ProgressSummary extends StatelessWidget {
+  const _ProgressSummary({required this.progress});
+
+  final AttemptProgress progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      key: const Key('attemptProgress'),
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Attempt ${progress.fromAttempt} to ${progress.toAttempt}: '
+            '${_fmt(progress.from)} → ${_fmt(progress.to)} '
+            '(${_signed(progress.change)})',
+            style: theme.textTheme.labelLarge,
+          ),
+          if (progress.dimensions.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final e in progress.dimensions.entries)
+                  Chip(
+                    key: Key('progress_${e.key.name}'),
+                    visualDensity: VisualDensity.compact,
+                    label: Text('${e.key.label} ${_signed(e.value)}'),
+                    side: BorderSide(
+                      color: SemanticColors.forScore(
+                        context,
+                        e.value > 0 ? 8 : (e.value < 0 ? 2 : 6),
+                      ).accent,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

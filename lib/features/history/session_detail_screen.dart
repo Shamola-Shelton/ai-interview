@@ -1,4 +1,6 @@
 import 'package:ai_interview/features/common/widgets.dart';
+import 'package:ai_interview/features/live_session/widgets/feedback_view.dart';
+import 'package:ai_interview/llm/coach_feedback.dart';
 import 'package:ai_interview/storage/database.dart';
 import 'package:ai_interview/storage/providers.dart';
 import 'package:flutter/material.dart';
@@ -97,7 +99,11 @@ class _QuestionTile extends ConsumerWidget {
             if (a.feedback.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text('Feedback', style: theme.textTheme.labelLarge),
-              SelectableText(a.feedback),
+              if (CoachFeedback.parse(a.feedback) case final f
+                  when f.isStructured)
+                FeedbackView(feedback: f, answer: a.transcript)
+              else
+                SelectableText(a.feedback),
             ],
           ],
         ],

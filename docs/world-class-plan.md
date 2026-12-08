@@ -19,9 +19,10 @@ Decisions
 - [ ] Build the funnel and the dashboards in the Firebase console once a release build is live (cannot be done from the repo).
 
 ## 2. Mode 1 upgrade (weeks 2-4)
-- [ ] Structured (JSON) feedback: scores per dimension, quoted evidence, rewrite.
-- [ ] Every criticism quotes the user's own sentence; reject feedback that does not.
-- [ ] Attempt comparison (attempt 1 vs 3) and weakest-skill suggestions.
+- [x] Structured feedback: scores per dimension, quoted evidence, rewrite. Labelled lines rather than JSON, so it still streams (`lib/llm/coach_feedback.dart`).
+- [x] Quotes are checked against what the user said; a quote the model made up is never shown as theirs.
+- [x] Attempt comparison (first vs latest scored attempt, per dimension).
+- [ ] Weakest-skill suggestions across sessions (needs the scores stored, not just kept in the session).
 - [ ] Classify the question type first, with per-type instructions and word limits.
 - [ ] Try a stronger model for Mode 1 feedback; keep the cheap model for Mode 2.
 

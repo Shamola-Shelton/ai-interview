@@ -119,12 +119,13 @@ const rateKeys = [
 List<String> regressions(
   Map<String, Object?> now,
   Map<String, Object?> baseline,
-  double tolerance,
-) {
+  double tolerance, {
+  List<String> keys = rateKeys,
+}) {
   final a = now['rates']! as Map<String, Object?>;
   final b = baseline['rates']! as Map<String, Object?>;
   return [
-    for (final k in rateKeys)
+    for (final k in keys)
       if (b[k] != null && (b[k]! as num) - (a[k]! as num) > tolerance)
         '$k fell from ${b[k]} to ${a[k]}',
   ];

@@ -42,7 +42,7 @@ class PromptBuilder {
 
   // Safety caps, about twice the word limits in the prompts below.
   static const modelAnswerMaxTokens = 800;
-  static const feedbackMaxTokens = 900;
+  static const feedbackMaxTokens = 1100;
   static const comparisonMaxTokens = 800;
   static const storyBankMaxTokens = 1400;
 
@@ -654,7 +654,8 @@ class PromptBuilder {
     );
   }
 
-  /// Mode 1: feedback on the candidate's own answer.
+  /// Mode 1: feedback on the candidate's own answer, in labelled lines that
+  /// `CoachFeedback.parse` turns into scores, quotes and a rewrite.
   LlmRequest coachFeedback({
     required String question,
     required String answer,
@@ -669,17 +670,34 @@ class PromptBuilder {
         'My answer (transcript):\n"""\n${answer.trim()}\n"""\n\n'
         'Measured on-device: ${metrics.describe()}.\n'
         '${previousAnswer == null ? '' : 'My previous attempt at this question:\n"""\n${previousAnswer.trim()}\n"""\n\n'}'
-        'Give feedback in this order, at most 280 words:\n'
-        'Score: N/10\n'
-        '- What worked (1–2 bullets)\n'
-        '- Content and relevance to the job description\n'
-        '- STAR structure: which parts were clear or missing\n'
-        '- Length and pace, using the measured numbers (aim for 60–120 s '
-        'and about 120–160 words/min)\n'
-        '- Filler words, using the measured counts\n'
-        '- Gaps: evidence from my CV I could have used\n'
-        '${previousAnswer == null ? '' : '- Change since my previous attempt\n'}'
-        'Try this: one stronger rewrite of my weakest sentence.',
+        'Reply in exactly these lines, plain text, at most 320 words. Start '
+        'every item on a new line with its label and nothing before it:\n'
+        'Score: N/10 then a few words on the overall impression\n'
+        'Structure: N/10 then one sentence. For a story use STAR: which '
+        'parts were clear and which were missing. Otherwise: point first, '
+        'support, close\n'
+        'Specificity: N/10 then one sentence: names, numbers and concrete '
+        'actions versus vague claims\n'
+        'Relevance: N/10 then one sentence: how well it answers THIS '
+        'question and fits the job description\n'
+        'Delivery: N/10 then one sentence using the measured numbers: length '
+        '(aim for 60–120 s), pace (about 120–160 words/min) and filler '
+        'words\n'
+        'Quote: "words copied exactly from my transcript, at most 15" -> what '
+        'that phrase did for or against the answer\n'
+        '(Give 2 or 3 Quote lines, at least one that worked and one that '
+        'hurt. Copy my words exactly and never quote anything I did not '
+        'say.)\n'
+        'Missing: one thing ${cvOnly ? 'that is really in my CV or notes' : 'from my CV or notes'} '
+        'that I could have used. Give one or two Missing lines. If my '
+        'materials hold nothing relevant, say so in one line instead of '
+        'making something up\n'
+        'Rewrite: my weakest part, rewritten as I would say it aloud, about '
+        'the same length. ${cvOnly ? 'Use only facts from my CV, my notes or my own answer, and no new numbers.' : 'Keep it consistent with my CV.'}\n'
+        'Next: the one thing to change on my next attempt\n'
+        '${previousAnswer == null ? '' : 'Change: how this attempt differs from my previous one\n'}'
+        'Be honest with the scores: 5 is an average answer, and the five '
+        'scores should not all be the same. Never use markdown.',
   );
 
   /// Mode 2, step 2: compare delivery against the model answer.

@@ -1,3 +1,4 @@
+import 'package:ai_interview/llm/coach_feedback.dart';
 import 'package:ai_interview/llm/llm_client.dart';
 import 'package:ai_interview/session/speech_metrics.dart';
 import 'package:ai_interview/session/turn_assigner.dart';
@@ -205,9 +206,24 @@ class TranscriptLine {
 }
 
 class AttemptSummary {
-  const new(this.attemptNo, this.metrics);
+  const new(
+    this.attemptNo,
+    this.metrics, {
+    this.score,
+    this.dimensions = const {},
+  });
   final int attemptNo;
   final SpeechMetrics metrics;
+
+  /// The coach's overall score out of 10, once the feedback has arrived.
+  final double? score;
+
+  /// The coach's score for each dimension (structure, specificity...).
+  final Map<FeedbackDimension, double> dimensions;
+
+  /// This attempt with the coach's scores filled in.
+  AttemptSummary scored(double? score, Map<FeedbackDimension, double> dims) =>
+      AttemptSummary(attemptNo, metrics, score: score, dimensions: dims);
 }
 
 class QuestionReviewItem {
@@ -236,6 +252,7 @@ class SessionViewState {
     this.questionsAsked = 0,
     this.attemptNo = 0,
     this.attempts = const [],
+    this.feedbackWarnings = const [],
     this.reviewItems = const [],
     this.error,
     this.notice,
@@ -282,6 +299,10 @@ class SessionViewState {
 
   /// Attempts at the current question, for improvement tracking.
   final List<AttemptSummary> attempts;
+
+  /// Things to double-check in the feedback just shown, for example figures
+  /// in the suggested rewrite that are not in the user's CV.
+  final List<String> feedbackWarnings;
 
   /// Questions and model answers collected during the session for end-of-session review.
   final List<QuestionReviewItem> reviewItems;
@@ -331,6 +352,7 @@ class SessionViewState {
     int? questionsAsked,
     int? attemptNo,
     List<AttemptSummary>? attempts,
+    List<String>? feedbackWarnings,
     List<QuestionReviewItem>? reviewItems,
     String? error,
     bool clearError = false,
@@ -366,6 +388,7 @@ class SessionViewState {
     questionsAsked: questionsAsked ?? this.questionsAsked,
     attemptNo: attemptNo ?? this.attemptNo,
     attempts: attempts ?? this.attempts,
+    feedbackWarnings: feedbackWarnings ?? this.feedbackWarnings,
     reviewItems: reviewItems ?? this.reviewItems,
     error: clearError ? null : error ?? this.error,
     notice: clearNotice ? null : notice ?? this.notice,

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:ai_interview/audio/chime.dart';
 import 'package:ai_interview/billing/usage_client.dart';
 import 'package:ai_interview/detection/question_detector.dart';
+import 'package:ai_interview/llm/coach_feedback.dart';
 import 'package:ai_interview/llm/context_budget.dart';
 import 'package:ai_interview/llm/grounding.dart';
 import 'package:ai_interview/llm/llm_client.dart';
@@ -576,6 +577,7 @@ class SessionEngine implements SessionActions {
         attemptNo: _state.attemptNo + 1,
         answerText: '',
         output: '',
+        feedbackWarnings: const [],
         turnElapsed: Duration.zero,
         clearError: true,
         canRetryLlm: false,
@@ -693,6 +695,7 @@ class SessionEngine implements SessionActions {
       _state.copyWith(
         phase: SessionPhase.generatingFeedback,
         output: '',
+        feedbackWarnings: const [],
         clearError: true,
         canRetryLlm: false,
       ),
@@ -709,6 +712,9 @@ class SessionEngine implements SessionActions {
         feedback: tidyLengthCut(buffer.toString()),
       );
       _previousAnswer = answer;
+      if (config.mode == PracticeMode.coach) {
+        _readFeedback(CoachFeedback.parse(buffer.toString()), question, answer);
+      }
       _track(Events.answerReceived, {
         'mode': config.mode.name,
         'kind': 'feedback',
@@ -892,6 +898,34 @@ class SessionEngine implements SessionActions {
   }
 
   Completer<bool?>? _llmDone;
+
+  /// Keeps the coach's scores with this attempt, and flags a rewrite that
+  /// states figures the user's own materials do not (grounded mode only).
+  void _readFeedback(CoachFeedback feedback, String question, String answer) {
+    final attempts = [..._state.attempts];
+    if (attempts.isNotEmpty && attempts.last.attemptNo == _state.attemptNo) {
+      attempts[attempts.length - 1] = attempts.last.scored(feedback.overall, {
+        for (final e in feedback.dimensions.entries) e.key: e.value.score,
+      });
+    }
+    final rewrite = feedback.rewrite;
+    final unsupported = config.cvOnly && rewrite != null
+        ? Grounding.unsupported(
+            rewrite,
+            known: '$_materials\n$question\n$answer',
+          )
+        : const <String>[];
+    _set(
+      _state.copyWith(
+        attempts: attempts,
+        feedbackWarnings: [for (final u in unsupported) _unsupportedWarning(u)],
+      ),
+    );
+  }
+
+  static String _unsupportedWarning(String figure) =>
+      '"$figure" in the suggested rewrite is not in your CV or your answer. '
+      'Only say it if it is true.';
 
   /// Analytics must never break a session.
   void _track(String name, Map<String, Object> parameters) {

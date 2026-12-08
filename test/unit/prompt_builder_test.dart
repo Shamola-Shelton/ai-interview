@@ -1,3 +1,4 @@
+import 'package:ai_interview/llm/coach_feedback.dart';
 import 'package:ai_interview/llm/context_budget.dart';
 import 'package:ai_interview/llm/llm_client.dart';
 import 'package:ai_interview/llm/prompt_builder.dart';
@@ -111,7 +112,64 @@ void main() {
       previousAnswer: 'first try',
     );
     expect(r.userTurn, contains('first try'));
-    expect(r.userTurn, contains('Change since my previous attempt'));
+    expect(r.userTurn, contains('\nChange: how this attempt differs'));
+  });
+
+  group('coach feedback format', () {
+    final plain = builder.coachFeedback(
+      question: 'Describe a project',
+      answer: 'I built a thing',
+      metrics: metrics,
+    );
+
+    test('asks for every labelled line the app reads', () {
+      for (final label in const [
+        'Score',
+        'Structure',
+        'Specificity',
+        'Relevance',
+        'Delivery',
+        'Quote',
+        'Missing',
+        'Rewrite',
+        'Next',
+      ]) {
+        expect(plain.userTurn, contains('\n$label:'), reason: label);
+      }
+    });
+
+    test('the Change line only appears with a previous attempt', () {
+      expect(plain.userTurn, isNot(contains('\nChange:')));
+    });
+
+    test('quotes must be exact words from the transcript', () {
+      expect(plain.userTurn, contains('copied exactly from my transcript'));
+      expect(plain.userTurn, contains('never quote anything I did not say'));
+    });
+
+    test('grounded mode limits the rewrite to real facts', () {
+      final grounded = strict.coachFeedback(
+        question: 'q',
+        answer: 'a',
+        metrics: metrics,
+      );
+      expect(grounded.userTurn, contains('no new numbers'));
+      expect(grounded.userTurn, contains('really in my CV or notes'));
+      expect(plain.userTurn, isNot(contains('no new numbers')));
+    });
+
+    test('the labels it asks for are the ones the parser reads', () {
+      final reply = [
+        for (final l in const [
+          'Score: 6/10 ok',
+          'Structure: 6/10 ok',
+          'Quote: "I built" -> ok',
+          'Rewrite: I built it.',
+        ])
+          l,
+      ].join('\n');
+      expect(CoachFeedback.parse(reply).isStructured, isTrue);
+    });
   });
 
   test('comparison prompt has model answer, delivery and drift check', () {
