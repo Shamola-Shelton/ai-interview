@@ -15,6 +15,7 @@ class AppSettings {
     this.cvOnly = true,
     this.crashReports = true,
     this.guideDismissed = false,
+    this.interviewDate,
   });
 
   factory fromMap(Map<String, String> m) {
@@ -38,6 +39,7 @@ class AppSettings {
       cvOnly: m['grounding'] != 'creative',
       crashReports: m['crashReports'] != 'false',
       guideDismissed: m['guideDismissed'] == 'true',
+      interviewDate: DateTime.tryParse(m['interviewDate'] ?? ''),
     );
   }
 
@@ -77,6 +79,9 @@ class AppSettings {
   /// The home screen's getting-started checklist was hidden by the user.
   final bool guideDismissed;
 
+  /// Day of the user's real interview, for the home-screen countdown.
+  final DateTime? interviewDate;
+
   Map<String, String> toMap() => {
     'settingsVersion': '$settingsVersion',
     'rehearsalAcknowledged': '$rehearsalAcknowledged',
@@ -91,6 +96,9 @@ class AppSettings {
     'grounding': cvOnly ? 'grounded' : 'creative',
     'crashReports': '$crashReports',
     'guideDismissed': '$guideDismissed',
+    'interviewDate': interviewDate == null
+        ? ''
+        : interviewDate!.toIso8601String().substring(0, 10),
   };
 
   AppSettings copyWith({
@@ -107,6 +115,8 @@ class AppSettings {
     bool? cvOnly,
     bool? crashReports,
     bool? guideDismissed,
+    DateTime? interviewDate,
+    bool clearInterviewDate = false,
   }) => AppSettings(
     rehearsalAcknowledged: rehearsalAcknowledged ?? this.rehearsalAcknowledged,
     activeProfileId: clearActiveProfile
@@ -122,5 +132,8 @@ class AppSettings {
     cvOnly: cvOnly ?? this.cvOnly,
     crashReports: crashReports ?? this.crashReports,
     guideDismissed: guideDismissed ?? this.guideDismissed,
+    interviewDate: clearInterviewDate
+        ? null
+        : interviewDate ?? this.interviewDate,
   );
 }

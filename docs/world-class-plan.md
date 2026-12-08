@@ -27,7 +27,7 @@ Decisions
 - [ ] Try a stronger model for Mode 1 feedback; keep the cheap model for Mode 2.
 
 ## 3. Experience (weeks 4-6)
-- [ ] New home: continue practice, interview-date countdown, readiness score, streak.
+- [x] New home: practice-score card with interview-date countdown, streak and daily goal (derived from stored coach scores; framed as practice, not a prediction). "Continue practice" shortcut still open.
 - [ ] Live screen polish: clear listening / thinking / answering states, font-size control, dark and high-contrast.
 - [ ] Onboarding to first answer in under 2 minutes.
 - [ ] Accessibility: screen-reader labels, large text, reduced motion.

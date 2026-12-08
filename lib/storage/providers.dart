@@ -1,5 +1,6 @@
 import 'package:ai_interview/backend/device_auth.dart';
 import 'package:ai_interview/backend/secure_secret_store.dart';
+import 'package:ai_interview/progress/practice_progress.dart';
 import 'package:ai_interview/storage/app_settings.dart';
 import 'package:ai_interview/storage/database.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -84,6 +85,30 @@ final profileSavedAnswersProvider =
       (ref, profileId) =>
           ref.watch(databaseProvider).watchProfileSavedAnswers(profileId),
     );
+
+final practiceRecordsProvider =
+    StreamProvider.family<List<PracticeRecord>, int>(
+      (ref, profileId) =>
+          ref.watch(databaseProvider).watchPracticeRecords(profileId),
+    );
+
+/// The current time; tests override it.
+final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+/// Practice score, streak, daily goal and interview countdown for the
+/// active profile.
+final practiceProgressProvider = Provider<PracticeProgress>((ref) {
+  final id = ref.watch(activeProfileIdProvider);
+  final records = id == null
+      ? const <PracticeRecord>[]
+      : ref.watch(practiceRecordsProvider(id)).value ??
+            const <PracticeRecord>[];
+  return PracticeProgress.compute(
+    records: records,
+    now: ref.watch(clockProvider)(),
+    interviewDate: ref.watch(settingsProvider).value?.interviewDate,
+  );
+});
 
 /// Deletes all local data and this install's anonymous id and token.
 Future<void> deleteAllData(WidgetRef ref) async {

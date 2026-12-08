@@ -1,0 +1,119 @@
+import 'package:ai_interview/features/home/progress_card.dart';
+import 'package:ai_interview/storage/app_settings.dart';
+import 'package:ai_interview/storage/database.dart';
+import 'package:ai_interview/storage/providers.dart';
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/fakes.dart';
+
+void main() {
+  setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);
+
+  late AppDatabase db;
+  late int profileId;
+  // Attempts are stamped with the real clock, so the card runs on it too.
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+
+  setUp(() async {
+    db = memoryDb();
+    profileId = (await seedProfile(db)).profileId;
+  });
+  tearDown(() => db.close());
+
+  Future<void> save(AppSettings s) async {
+    for (final e in s.toMap().entries) {
+      await db.writeSetting(e.key, e.value);
+    }
+  }
+
+  Future<void> answer(String mode, String feedback) async {
+    final session = await db.createSession(
+      profileId: profileId,
+      jobDescriptionId: null,
+      mode: mode,
+      input: 'typed',
+      questionCap: 5,
+    );
+    final q = await db.addQuestion(
+      sessionId: session,
+      body: 'Why us?',
+      source: 'typed',
+    );
+    await db.addAttempt(questionId: q, attemptNo: 1, feedback: feedback);
+  }
+
+  Future<void> pump(WidgetTester tester, {DateTime? interview}) async {
+    await save(
+      AppSettings(
+        rehearsalAcknowledged: true,
+        activeProfileId: profileId,
+        interviewDate: interview,
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: (_, _) => null,
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          clockProvider.overrideWithValue(() => now),
+        ],
+        child: const MaterialApp(home: Scaffold(body: ProgressCard())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    });
+  }
+
+  String text(WidgetTester tester, String key) =>
+      tester.widget<Text>(find.byKey(Key(key))).data!;
+
+  testWidgets('a new user sees no score and how to get one', (tester) async {
+    await pump(tester);
+    expect(text(tester, 'practiceScore'), '–');
+    expect(text(tester, 'streak'), '0');
+    expect(text(tester, 'dailyGoal'), '0/3');
+    expect(text(tester, 'progressCaption'), contains('3 more questions'));
+    expect(find.text('Set interview date'), findsOneWidget);
+  });
+
+  testWidgets('shows score, streak, goal and the countdown', (tester) async {
+    for (var i = 0; i < 3; i++) {
+      await answer('coach', 'Score: 8/10 Good.');
+    }
+    await pump(tester, interview: today.add(const Duration(days: 5)));
+    expect(text(tester, 'practiceScore'), '80');
+    expect(text(tester, 'streak'), '1');
+    expect(text(tester, 'dailyGoal'), '3/3');
+    expect(find.text('goal met'), findsOneWidget);
+    expect(find.text('5 days to your interview'), findsOneWidget);
+    expect(text(tester, 'progressCaption'), contains('does not predict'));
+  });
+
+  testWidgets('Mode 2 practice counts toward the goal, not the score', (
+    tester,
+  ) async {
+    await answer('model', '');
+    await pump(tester);
+    expect(text(tester, 'practiceScore'), '–');
+  });
+
+  testWidgets('a passed interview date offers a new one', (tester) async {
+    await pump(tester, interview: today.subtract(const Duration(days: 9)));
+    expect(find.text('Interview passed. Change date'), findsOneWidget);
+  });
+
+  testWidgets('the date is saved to settings and read back', (tester) async {
+    await pump(tester, interview: DateTime(2026, 12, 24));
+    final back = AppSettings.fromMap(await db.readSettings());
+    expect(back.interviewDate, DateTime(2026, 12, 24));
+    await save(back.copyWith(clearInterviewDate: true));
+    expect(AppSettings.fromMap(await db.readSettings()).interviewDate, isNull);
+  });
+}

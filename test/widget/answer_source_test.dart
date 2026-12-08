@@ -27,7 +27,7 @@ void main() {
     for (final e in {...settings.toMap(), ...saved}.entries) {
       await db.writeSetting(e.key, e.value);
     }
-    tester.view.physicalSize = const Size(800, 2800);
+    tester.view.physicalSize = const Size(800, 4200);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(

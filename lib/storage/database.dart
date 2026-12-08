@@ -1,3 +1,4 @@
+import 'package:ai_interview/progress/practice_progress.dart';
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
@@ -312,6 +313,31 @@ class AppDatabase extends _$AppDatabase {
             ..where((s) => s.profileId.equals(profileId))
             ..orderBy([(s) => OrderingTerm.desc(s.startedAt)]))
           .watch();
+
+  /// Every attempt the profile has made, oldest first, for the progress card.
+  Stream<List<PracticeRecord>> watchPracticeRecords(int profileId) {
+    final query =
+        select(attempts).join([
+            innerJoin(questions, questions.id.equalsExp(attempts.questionId)),
+            innerJoin(
+              practiceSessions,
+              practiceSessions.id.equalsExp(questions.sessionId),
+            ),
+          ])
+          ..where(practiceSessions.profileId.equals(profileId))
+          ..orderBy([OrderingTerm.asc(attempts.createdAt)]);
+    return query.watch().map(
+      (rows) => [
+        for (final r in rows)
+          PracticeRecord(
+            questionId: r.readTable(questions).id,
+            mode: r.readTable(practiceSessions).mode,
+            at: r.readTable(attempts).createdAt,
+            feedback: r.readTable(attempts).feedback,
+          ),
+      ],
+    );
+  }
 
   Future<PracticeSession?> getSession(int id) => (select(
     practiceSessions,

@@ -155,4 +155,31 @@ void main() {
       isEmpty,
     );
   });
+
+  test("practice records cover only one profile's attempts", () async {
+    final mine = (await seedProfile(db)).profileId;
+    final other = await db.createProfile(name: 'Other', targetRole: 'x');
+    Future<void> attempt(int profile, String mode, String feedback) async {
+      final session = await db.createSession(
+        profileId: profile,
+        jobDescriptionId: null,
+        mode: mode,
+        input: 'typed',
+        questionCap: 5,
+      );
+      final q = await db.addQuestion(
+        sessionId: session,
+        body: 'Q',
+        source: 'typed',
+      );
+      await db.addAttempt(questionId: q, attemptNo: 1, feedback: feedback);
+    }
+
+    await attempt(mine, 'coach', 'Score: 7/10 ok');
+    await attempt(other, 'coach', 'Score: 2/10 no');
+    await attempt(mine, 'model', '');
+    final records = await db.watchPracticeRecords(mine).first;
+    expect(records.map((r) => r.mode), ['coach', 'model']);
+    expect(records.first.feedback, contains('7/10'));
+  });
 }
