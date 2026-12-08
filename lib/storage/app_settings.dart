@@ -16,6 +16,7 @@ class AppSettings {
     this.crashReports = true,
     this.guideDismissed = false,
     this.interviewDate,
+    this.textScale = 1,
   });
 
   factory fromMap(Map<String, String> m) {
@@ -40,8 +41,15 @@ class AppSettings {
       crashReports: m['crashReports'] != 'false',
       guideDismissed: m['guideDismissed'] == 'true',
       interviewDate: DateTime.tryParse(m['interviewDate'] ?? ''),
+      textScale: _clampScale(double.tryParse(m['textScale'] ?? '')),
     );
   }
+
+  /// Text sizes the user can choose, as multiples of the system size.
+  static const textScales = [0.9, 1.0, 1.15, 1.3];
+
+  static double _clampScale(double? v) =>
+      v != null && textScales.contains(v) ? v : 1;
 
   /// Bump when stored defaults change in a way that should reset them.
   static const settingsVersion = 2;
@@ -82,6 +90,9 @@ class AppSettings {
   /// Day of the user's real interview, for the home-screen countdown.
   final DateTime? interviewDate;
 
+  /// App-wide text size, on top of the system font size.
+  final double textScale;
+
   Map<String, String> toMap() => {
     'settingsVersion': '$settingsVersion',
     'rehearsalAcknowledged': '$rehearsalAcknowledged',
@@ -96,6 +107,7 @@ class AppSettings {
     'grounding': cvOnly ? 'grounded' : 'creative',
     'crashReports': '$crashReports',
     'guideDismissed': '$guideDismissed',
+    'textScale': '$textScale',
     'interviewDate': interviewDate == null
         ? ''
         : interviewDate!.toIso8601String().substring(0, 10),
@@ -117,6 +129,7 @@ class AppSettings {
     bool? guideDismissed,
     DateTime? interviewDate,
     bool clearInterviewDate = false,
+    double? textScale,
   }) => AppSettings(
     rehearsalAcknowledged: rehearsalAcknowledged ?? this.rehearsalAcknowledged,
     activeProfileId: clearActiveProfile
@@ -135,5 +148,6 @@ class AppSettings {
     interviewDate: clearInterviewDate
         ? null
         : interviewDate ?? this.interviewDate,
+    textScale: textScale ?? this.textScale,
   );
 }

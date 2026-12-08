@@ -72,6 +72,26 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ),
               ),
+              const SectionHeader('Appearance'),
+              ListTile(
+                title: const Text('Text size'),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: SegmentedButton<double>(
+                    key: const Key('textScale'),
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 0.9, label: Text('S')),
+                      ButtonSegment(value: 1, label: Text('M')),
+                      ButtonSegment(value: 1.15, label: Text('L')),
+                      ButtonSegment(value: 1.3, label: Text('XL')),
+                    ],
+                    selected: {s.textScale},
+                    onSelectionChanged: (v) => notifier
+                        .edit((x) => x.copyWith(textScale: v.first)),
+                  ),
+                ),
+              ),
               const SectionHeader('Speech recognition (on-device)'),
               for (final model in speechModels)
                 _SpeechModelTile(

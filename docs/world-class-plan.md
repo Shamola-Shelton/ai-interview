@@ -28,7 +28,7 @@ Decisions
 
 ## 3. Experience (weeks 4-6)
 - [x] New home: practice-score card with interview-date countdown, streak and daily goal (derived from stored coach scores; framed as practice, not a prediction). "Continue practice" shortcut still open.
-- [ ] Live screen polish: clear listening / thinking / answering states, font-size control, dark and high-contrast.
+- [ ] Live screen polish: clear listening / thinking / answering states, dark and high-contrast. (App-wide text size S/M/L/XL is done, in Settings > Appearance.)
 - [ ] Onboarding to first answer in under 2 minutes.
 - [ ] Accessibility: screen-reader labels, large text, reduced motion.
 
