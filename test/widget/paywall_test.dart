@@ -1,11 +1,14 @@
 import 'package:ai_interview/billing/billing_providers.dart';
 import 'package:ai_interview/billing/billing_service.dart';
 import 'package:ai_interview/features/paywall/paywall_screen.dart';
+import 'package:ai_interview/telemetry/events.dart';
+import 'package:ai_interview/telemetry/telemetry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/billing_fakes.dart';
+import '../support/telemetry_fakes.dart';
 
 void main() {
   /// Opens the paywall from a button, the way the app does, and records how
@@ -13,9 +16,9 @@ void main() {
   Future<({FakeBilling billing, List<bool> results})> open(
     WidgetTester tester, {
     FakeBilling? billing,
+    Telemetry? telemetry,
   }) async {
-    final fake =
-        billing ?? FakeBilling(plans: [yearlyPlan(), monthlyPlan()]);
+    final fake = billing ?? FakeBilling(plans: [yearlyPlan(), monthlyPlan()]);
     final results = <bool>[];
     tester.view.physicalSize = const Size(800, 2600);
     tester.view.devicePixelRatio = 2;
@@ -25,6 +28,7 @@ void main() {
         overrides: [
           billingServiceProvider.overrideWithValue(fake),
           entitlementProvider.overrideWith(FixedEntitlement.new),
+          if (telemetry != null) telemetryProvider.overrideWithValue(telemetry),
         ],
         child: MaterialApp(
           home: Builder(
@@ -84,7 +88,9 @@ void main() {
     final r = await open(tester);
     await tester.tap(find.byKey(const Key('subscribe')));
     await tester.pump();
-    r.billing.emit(BillingEvent(BillingEventKind.purchased, entitlement: premium()));
+    r.billing.emit(
+      BillingEvent(BillingEventKind.purchased, entitlement: premium()),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Practise without limits'), findsNothing);
     expect(r.results, [true]);
@@ -95,7 +101,10 @@ void main() {
   ) async {
     final r = await open(tester);
     r.billing.emit(
-      const BillingEvent(BillingEventKind.error, message: 'The card was declined.'),
+      const BillingEvent(
+        BillingEventKind.error,
+        message: 'The card was declined.',
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('The card was declined.'), findsOneWidget);
@@ -129,10 +138,45 @@ void main() {
     expect(r.results, [false]);
   });
 
+  testWidgets('opening and leaving are reported, with the reason', (
+    tester,
+  ) async {
+    final log = EventLog();
+    await open(tester, telemetry: log);
+    expect(log.named(Events.paywallShown), [
+      {'reason': 'manual'},
+    ]);
+    expect(log.names, isNot(contains(Events.paywallClosed)));
+
+    await tester.tap(find.byKey(const Key('notNow')));
+    await tester.pumpAndSettle();
+    expect(log.named(Events.paywallClosed), [
+      {'premium': 0},
+    ]);
+  });
+
+  testWidgets('closing after a purchase is reported as premium', (
+    tester,
+  ) async {
+    final log = EventLog();
+    final r = await open(tester, telemetry: log);
+    await tester.tap(find.byKey(const Key('subscribe')));
+    await tester.pump();
+    r.billing.emit(
+      BillingEvent(BillingEventKind.purchased, entitlement: premium()),
+    );
+    await tester.pumpAndSettle();
+    expect(log.named(Events.paywallClosed), [
+      {'premium': 1},
+    ]);
+  });
+
   testWidgets('says so when Google Play is not available', (tester) async {
     await open(tester, billing: FakeBilling());
     expect(find.byKey(const Key('storeUnavailable')), findsOneWidget);
-    final button = tester.widget<FilledButton>(find.byKey(const Key('subscribe')));
+    final button = tester.widget<FilledButton>(
+      find.byKey(const Key('subscribe')),
+    );
     expect(button.onPressed, isNull);
     // Closing still works.
     expect(find.byKey(const Key('notNow')), findsOneWidget);
@@ -164,7 +208,9 @@ void main() {
           billingServiceProvider.overrideWithValue(fake),
           entitlementProvider.overrideWith(FixedEntitlement.new),
         ],
-        child: const MaterialApp(home: PaywallScreen(reason: 'Because reasons')),
+        child: const MaterialApp(
+          home: PaywallScreen(reason: 'Because reasons'),
+        ),
       ),
     );
     await tester.pumpAndSettle();

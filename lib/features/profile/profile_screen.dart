@@ -4,6 +4,8 @@ import 'package:ai_interview/features/common/widgets.dart';
 import 'package:ai_interview/llm/context_budget.dart';
 import 'package:ai_interview/storage/database.dart';
 import 'package:ai_interview/storage/providers.dart';
+import 'package:ai_interview/telemetry/events.dart';
+import 'package:ai_interview/telemetry/telemetry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -50,6 +52,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         sourceFormat: imported.format,
         body: imported.text,
       );
+      if (kind == 'cv' && imported.text.trim().isNotEmpty) {
+        ref.read(telemetryProvider).event(Events.cvAdded, {'via': 'import'});
+      }
       if (mounted) {
         showSnack(context, 'Text extracted. Check and edit it before use.');
         await context.push(Routes.document(id));

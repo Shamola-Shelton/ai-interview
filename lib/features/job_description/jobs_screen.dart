@@ -2,6 +2,8 @@ import 'package:ai_interview/app/routes.dart';
 import 'package:ai_interview/documents/document_importer.dart';
 import 'package:ai_interview/features/common/widgets.dart';
 import 'package:ai_interview/storage/providers.dart';
+import 'package:ai_interview/telemetry/events.dart';
+import 'package:ai_interview/telemetry/telemetry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -49,6 +51,9 @@ class JobsScreen extends ConsumerWidget {
       }
     }
     final id = await db.addJob(profileId: profileId, title: title, body: body);
+    if (body.trim().isNotEmpty) {
+      ref.read(telemetryProvider).event(Events.jobAdded);
+    }
     if (context.mounted) await context.push(Routes.job(id));
   }
 

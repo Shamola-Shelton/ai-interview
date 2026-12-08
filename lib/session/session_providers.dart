@@ -9,6 +9,7 @@ import 'package:ai_interview/session/session_engine.dart';
 import 'package:ai_interview/session/session_state.dart';
 import 'package:ai_interview/storage/app_settings.dart';
 import 'package:ai_interview/storage/providers.dart';
+import 'package:ai_interview/telemetry/telemetry.dart';
 import 'package:ai_interview/transcription/model_store.dart';
 import 'package:ai_interview/transcription/sherpa_recognizer.dart';
 import 'package:ai_interview/transcription/speech_models.dart';
@@ -83,6 +84,7 @@ class SessionController extends Notifier<SessionViewState> {
           : null,
       setWakelock: ref.read(wakelockProvider),
       usage: ref.read(usageClientProvider),
+      telemetry: ref.read(telemetryProvider),
       onChange: (s) {
         if (ref.mounted) state = s;
       },

@@ -4,6 +4,7 @@ import 'package:ai_interview/billing/billing_service.dart';
 import 'package:ai_interview/billing/entitlement.dart';
 import 'package:ai_interview/billing/usage_client.dart';
 import 'package:ai_interview/storage/providers.dart';
+import 'package:ai_interview/telemetry/events.dart';
 import 'package:ai_interview/telemetry/telemetry.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -42,7 +43,7 @@ final billingServiceProvider = Provider<BillingService>((ref) {
     if (entitlement != null) {
       ref.read(entitlementProvider.notifier).apply(entitlement);
       if (event.kind == BillingEventKind.purchased) {
-        ref.read(telemetryProvider).event('subscribed', {
+        ref.read(telemetryProvider).event(Events.subscribed, {
           'plan': entitlement.yearly ? 'yearly' : 'monthly',
         });
       }

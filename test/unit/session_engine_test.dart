@@ -4,12 +4,15 @@ import 'package:ai_interview/session/listening_pipeline.dart';
 import 'package:ai_interview/session/session_engine.dart';
 import 'package:ai_interview/session/session_state.dart';
 import 'package:ai_interview/storage/database.dart';
+import 'package:ai_interview/telemetry/events.dart';
+import 'package:ai_interview/telemetry/telemetry.dart';
 import 'package:ai_interview/transcription/speech_recognizer.dart';
 import 'package:ai_interview/vad/energy_vad.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/billing_fakes.dart';
 import '../support/fakes.dart';
+import '../support/telemetry_fakes.dart';
 import '../support/tone.dart';
 
 void main() {
@@ -43,6 +46,7 @@ void main() {
     bool cvOnly = false,
     PipelineFactory? pipeline,
     UsageClient? usage,
+    Telemetry telemetry = const NoopTelemetry(),
   }) {
     engine = SessionEngine(
       config: SessionConfig(
@@ -59,6 +63,7 @@ void main() {
       cue: cue,
       pipelineFactory: pipeline,
       usage: usage,
+      telemetry: telemetry,
     );
     return engine;
   }
@@ -774,5 +779,105 @@ void main() {
     make(PracticeMode.coach);
     await engine.start();
     expect(engine.state.notice, contains('relevant'));
+  });
+
+  group('analytics', () {
+    late EventLog log;
+    setUp(() => log = EventLog());
+
+    test('a Mode 2 answer is reported once, with labels only', () async {
+      llm.respond('I led the Postgres migration.');
+      make(PracticeMode.model, cvOnly: true, telemetry: log);
+      await engine.start();
+      await engine.submitTypedQuestion('Tell me about your proudest project.');
+
+      expect(log.named(Events.answerReceived), [
+        {'mode': 'model', 'kind': 'answer', 'grounded': 1},
+      ]);
+    });
+
+    test('a refinement is reported as refined', () async {
+      llm
+        ..respond('A first answer.')
+        ..respond('A shorter one.');
+      make(PracticeMode.model, telemetry: log);
+      await engine.start();
+      await engine.submitTypedQuestion('Why do you want this role?');
+      await engine.refineModelAnswer(AnswerRefinement.shorter);
+
+      expect(log.named(Events.answerReceived).map((p) => p['kind']), [
+        'answer',
+        'refined',
+      ]);
+      expect(log.named(Events.answerReceived).last['grounded'], 0);
+    });
+
+    test('Mode 1 feedback is reported when it arrives, not before', () async {
+      llm.respond('Score: 6/10 Decent.');
+      make(PracticeMode.coach, telemetry: log);
+      await engine.start();
+      await engine.submitTypedQuestion('Tell me about a failure.');
+      expect(log.names, isNot(contains(Events.answerReceived)));
+
+      await engine.submitTypedAnswer('I missed a deadline once.');
+      expect(log.named(Events.answerReceived).single['kind'], 'feedback');
+      expect(log.named(Events.answerReceived).single['mode'], 'coach');
+    });
+
+    test('ending reports the session once, with counts', () async {
+      llm.respond('An answer.');
+      make(PracticeMode.model, telemetry: log);
+      await engine.start();
+      await engine.submitTypedQuestion('Why this company?');
+      await engine.end();
+      await engine.end();
+
+      expect(log.named(Events.sessionFinished), [
+        {'mode': 'model', 'questions': 1, 'llm_calls': 1},
+      ]);
+    });
+
+    test('a failed request is reported by kind, without the message', () async {
+      llm.failNext = const LlmException(
+        LlmErrorKind.rateLimited,
+        'secret details about the CV',
+      );
+      make(PracticeMode.model, telemetry: log);
+      await engine.start();
+      await engine.submitTypedQuestion('Describe a conflict.');
+
+      expect(log.named(Events.llmError), [
+        {'kind': 'rateLimited'},
+      ]);
+      expect(log.names, isNot(contains(Events.answerReceived)));
+    });
+
+    test('no event carries what the user typed or the model wrote', () async {
+      llm.respond('Confidential answer text about Acme.');
+      make(PracticeMode.model, telemetry: log);
+      await engine.start();
+      await engine.submitTypedQuestion('What did you do at Initech?');
+      await engine.end();
+
+      expect(log.events, isNotEmpty);
+      for (final e in log.events) {
+        expect(Events.problemWith(e.name, e.params), isNull, reason: e.name);
+        for (final v in e.params.values) {
+          expect('$v', isNot(contains('Initech')));
+          expect('$v', isNot(contains('Acme')));
+        }
+      }
+    });
+
+    test('analytics that throws never breaks the session', () async {
+      llm.respond('Fine answer.');
+      make(PracticeMode.model, telemetry: const ThrowingTelemetry());
+      await engine.start();
+      await engine.submitTypedQuestion('Why this role?');
+      expect(engine.state.phase, SessionPhase.modelAnswerReady);
+      expect(engine.state.modelAnswer, contains('Fine answer'));
+      await engine.end();
+      expect(engine.state.phase, SessionPhase.ended);
+    });
   });
 }

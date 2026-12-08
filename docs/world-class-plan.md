@@ -15,7 +15,8 @@ Decisions
 - [x] Split `live_session_screen.dart`: 1,796 to 339 lines, widgets in `lib/features/live_session/widgets/`.
 - [x] `session_engine.dart`: config, answer capture and pure helpers extracted (956 to 876 lines), with tests.
 - [ ] `session_engine.dart`: the LLM runner and the model-answer / feedback steps still share state with the engine; split them by phase once there is a regression test per phase.
-- [ ] Funnel analytics: install, first session, first feedback, paywall view, purchase, week-4 return.
+- [x] Funnel analytics: every step has an event (see `docs/analytics-funnel.md`); names live in `lib/telemetry/events.dart` and are tested. Week-4 return comes from Firebase's retention report.
+- [ ] Build the funnel and the dashboards in the Firebase console once a release build is live (cannot be done from the repo).
 
 ## 2. Mode 1 upgrade (weeks 2-4)
 - [ ] Structured (JSON) feedback: scores per dimension, quoted evidence, rewrite.

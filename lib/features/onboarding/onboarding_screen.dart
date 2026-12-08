@@ -6,6 +6,7 @@ import 'package:ai_interview/audio/mic_permission.dart';
 import 'package:ai_interview/features/common/rehearsal_banner.dart';
 import 'package:ai_interview/session/session_state.dart';
 import 'package:ai_interview/storage/providers.dart';
+import 'package:ai_interview/telemetry/events.dart';
 import 'package:ai_interview/telemetry/telemetry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -63,7 +64,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       return;
     }
     setState(() => _busy = true);
-    ref.read(telemetryProvider).event('onboarding_done');
+    ref.read(telemetryProvider).event(Events.onboardingDone);
     await ref
         .read(settingsProvider.notifier)
         .edit((s) => s.copyWith(rehearsalAcknowledged: true));

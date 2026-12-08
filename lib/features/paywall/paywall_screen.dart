@@ -5,6 +5,7 @@ import 'package:ai_interview/billing/billing_providers.dart';
 import 'package:ai_interview/billing/billing_service.dart';
 import 'package:ai_interview/billing/store_info.dart';
 import 'package:ai_interview/features/common/widgets.dart';
+import 'package:ai_interview/telemetry/events.dart';
 import 'package:ai_interview/telemetry/telemetry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -46,11 +47,14 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
   bool _busy = false;
   String? _message;
   StreamSubscription<BillingEvent>? _events;
+  late final Telemetry _telemetry;
+  var _purchased = false;
 
   @override
   void initState() {
     super.initState();
-    ref.read(telemetryProvider).event('paywall_shown', {
+    _telemetry = ref.read(telemetryProvider);
+    _telemetry.event(Events.paywallShown, {
       'reason': widget.reason == null ? 'manual' : 'limit',
     });
     unawaited(_load());
@@ -77,6 +81,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     if (!mounted) return;
     switch (event.kind) {
       case BillingEventKind.purchased:
+        _purchased = true;
         setState(() => _busy = false);
         Navigator.of(context).pop(true);
       case BillingEventKind.pending:
@@ -107,6 +112,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
 
   @override
   void dispose() {
+    _telemetry.event(Events.paywallClosed, {'premium': _purchased ? 1 : 0});
     unawaited(_events?.cancel());
     super.dispose();
   }

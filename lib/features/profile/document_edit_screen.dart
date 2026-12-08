@@ -4,6 +4,8 @@ import 'package:ai_interview/features/common/widgets.dart';
 import 'package:ai_interview/llm/context_budget.dart';
 import 'package:ai_interview/storage/database.dart';
 import 'package:ai_interview/storage/providers.dart';
+import 'package:ai_interview/telemetry/events.dart';
+import 'package:ai_interview/telemetry/telemetry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -50,6 +52,10 @@ class _DocumentEditScreenState extends ConsumerState<DocumentEditScreen> {
   }
 
   Future<void> _save() async {
+    final firstText =
+        _kind == 'cv' &&
+        (_doc?.body.trim().isEmpty ?? false) &&
+        _body.text.trim().isNotEmpty;
     await ref
         .read(databaseProvider)
         .updateDocument(
@@ -58,6 +64,9 @@ class _DocumentEditScreenState extends ConsumerState<DocumentEditScreen> {
           kind: _kind,
           body: _body.text,
         );
+    if (firstText) {
+      ref.read(telemetryProvider).event(Events.cvAdded, {'via': 'paste'});
+    }
     if (!mounted) return;
     setState(() => _dirty = false);
     showSnack(context, 'Saved');

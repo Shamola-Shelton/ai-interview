@@ -5,6 +5,7 @@ import 'package:ai_interview/audio/mic_permission.dart';
 import 'package:ai_interview/session/session_state.dart';
 import 'package:ai_interview/storage/database.dart';
 import 'package:ai_interview/storage/providers.dart';
+import 'package:ai_interview/telemetry/events.dart';
 import 'package:ai_interview/telemetry/telemetry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -144,7 +145,7 @@ class GettingStartedCard extends ConsumerWidget {
                   onPressed: () {
                     ref
                         .read(telemetryProvider)
-                        .event('guide_hidden', {'steps_done': doneCount});
+                        .event(Events.guideHidden, {'steps_done': doneCount});
                     unawaited(
                       ref
                           .read(settingsProvider.notifier)

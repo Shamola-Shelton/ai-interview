@@ -9,6 +9,7 @@ import 'package:ai_interview/session/session_engine.dart';
 import 'package:ai_interview/session/session_state.dart';
 import 'package:ai_interview/storage/app_settings.dart';
 import 'package:ai_interview/storage/providers.dart';
+import 'package:ai_interview/telemetry/events.dart';
 import 'package:ai_interview/telemetry/telemetry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -93,7 +94,7 @@ class _ModeLaunchpadViewState extends ConsumerState<ModeLaunchpadView> {
           ),
         );
     if (!mounted) return;
-    ref.read(telemetryProvider).event('practice_started', {
+    ref.read(telemetryProvider).event(Events.practiceStarted, {
       'mode': _mode.name,
       'input': _input.name,
       'cv_only': cvOnly ? 1 : 0,

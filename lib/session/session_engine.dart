@@ -17,6 +17,8 @@ import 'package:ai_interview/session/session_state.dart';
 import 'package:ai_interview/session/speech_metrics.dart';
 import 'package:ai_interview/session/turn_assigner.dart';
 import 'package:ai_interview/storage/database.dart';
+import 'package:ai_interview/telemetry/events.dart';
+import 'package:ai_interview/telemetry/telemetry.dart';
 import 'package:crypto/crypto.dart';
 
 export 'package:ai_interview/session/session_config.dart';
@@ -34,6 +36,7 @@ class SessionEngine implements SessionActions {
     this.setWakelock,
     this.budget = const ContextBudget(),
     this.usage,
+    this.telemetry = const NoopTelemetry(),
   }) : _state = SessionViewState(
          mode: config.mode,
          input: config.input,
@@ -59,6 +62,9 @@ class SessionEngine implements SessionActions {
 
   /// Counts the free practice time. Null in tests and when not metered.
   final UsageClient? usage;
+
+  /// Anonymous usage events: labels and counts only, never what was said.
+  final Telemetry telemetry;
   PracticeMeter? _meter;
   Future<void>? _meterReady;
 
@@ -521,6 +527,11 @@ class SessionEngine implements SessionActions {
         reviewItems: updatedItems,
       ),
     );
+    _track(Events.answerReceived, {
+      'mode': config.mode.name,
+      'kind': refinement == null ? 'answer' : 'refined',
+      'grounded': config.cvOnly ? 1 : 0,
+    });
   }
 
   @override
@@ -698,6 +709,11 @@ class SessionEngine implements SessionActions {
         feedback: tidyLengthCut(buffer.toString()),
       );
       _previousAnswer = answer;
+      _track(Events.answerReceived, {
+        'mode': config.mode.name,
+        'kind': 'feedback',
+        'grounded': config.cvOnly ? 1 : 0,
+      });
     }
     _set(_state.copyWith(phase: SessionPhase.review));
   }
@@ -804,6 +820,11 @@ class SessionEngine implements SessionActions {
   Future<void> end() async {
     if (_ended) return;
     _ended = true;
+    _track(Events.sessionFinished, {
+      'mode': config.mode.name,
+      'questions': _state.questionsAsked,
+      'llm_calls': _state.llmCalls,
+    });
     _meter?.dispose();
     await _cancelLlm();
     await _pipelineSub?.cancel();
@@ -841,6 +862,9 @@ class SessionEngine implements SessionActions {
               _meter?.markExhausted();
               _set(_state.copyWith(paywall: true, freeSecondsLeft: 0));
             }
+            _track(Events.llmError, {
+              'kind': e is LlmException ? e.kind.name : 'unknown',
+            });
             _retryLlm = retry;
             _set(
               _state.copyWith(
@@ -868,6 +892,15 @@ class SessionEngine implements SessionActions {
   }
 
   Completer<bool?>? _llmDone;
+
+  /// Analytics must never break a session.
+  void _track(String name, Map<String, Object> parameters) {
+    try {
+      telemetry.event(name, parameters);
+    } on Object {
+      // Ignored on purpose.
+    }
+  }
 
   void _set(SessionViewState next) {
     _state = next;
