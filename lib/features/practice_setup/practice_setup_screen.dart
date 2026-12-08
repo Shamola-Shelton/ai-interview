@@ -1,16 +1,13 @@
 import 'package:ai_interview/app/routes.dart';
 import 'package:ai_interview/app/theme.dart';
-import 'package:ai_interview/billing/billing_providers.dart';
 import 'package:ai_interview/features/common/rehearsal_banner.dart';
 import 'package:ai_interview/features/common/widgets.dart';
 import 'package:ai_interview/features/onboarding/onboarding_screen.dart';
-import 'package:ai_interview/features/paywall/paywall_screen.dart';
+import 'package:ai_interview/features/practice_setup/start_practice.dart';
 import 'package:ai_interview/session/session_engine.dart';
 import 'package:ai_interview/session/session_state.dart';
 import 'package:ai_interview/storage/app_settings.dart';
 import 'package:ai_interview/storage/providers.dart';
-import 'package:ai_interview/telemetry/events.dart';
-import 'package:ai_interview/telemetry/telemetry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -94,33 +91,10 @@ class _ModeLaunchpadViewState extends ConsumerState<ModeLaunchpadView> {
           ),
         );
     if (!mounted) return;
-    ref.read(telemetryProvider).event(Events.practiceStarted, {
-      'mode': _mode.name,
-      'input': _input.name,
-      'cv_only': cvOnly ? 1 : 0,
-    });
-    // A free user with no time left today goes to the paywall, not into a
-    // session that could not get any answers.
-    try {
-      await ref
-          .read(entitlementProvider.notifier)
-          .refresh()
-          .timeout(const Duration(seconds: 4));
-    } on Object {
-      // Offline: let the session itself report it.
-    }
-    if (!mounted) return;
-    if (ref.read(entitlementProvider).value?.exhausted ?? false) {
-      final premium = await showPaywall(
-        context,
-        reason:
-            "You've used today's free practice time. It resets at midnight.",
-      );
-      if (!premium || !mounted) return;
-    }
-    await context.push(
-      Routes.liveSession,
-      extra: SessionConfig(
+    await startPractice(
+      context,
+      ref,
+      SessionConfig(
         profileId: profileId,
         jobId: _jobId,
         mode: _mode,

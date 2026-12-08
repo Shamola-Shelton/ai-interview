@@ -16,6 +16,7 @@ class SessionConfig {
     this.buildStoryBank = false,
     this.silenceWindow = const Duration(milliseconds: 1200),
     this.answerEndSilence = const Duration(seconds: 3),
+    this.firstQuestion,
   });
 
   final int profileId;
@@ -42,6 +43,10 @@ class SessionConfig {
 
   /// Silence that ends the user's answer turn.
   final Duration answerEndSilence;
+
+  /// A question to start with, without waiting to hear one: "practise
+  /// again" on the home screen.
+  final String? firstQuestion;
 }
 
 typedef PipelineFactory = Future<ListeningPipeline> Function(

@@ -1,3 +1,4 @@
+import 'package:ai_interview/llm/coach_feedback.dart';
 import 'package:ai_interview/progress/practice_progress.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -205,6 +206,69 @@ void main() {
       final p = compute(const []);
       expect(p.daysToInterview, isNull);
       expect(p.interviewPassed, isFalse);
+    });
+  });
+
+  group('what to practise next', () {
+    PracticeRecord rated(
+      int id,
+      String question,
+      int daysAgo,
+      double overall, {
+      double structure = 7,
+      double specificity = 7,
+    }) => PracticeRecord(
+      questionId: id,
+      question: question,
+      mode: 'coach',
+      at: DateTime(now.year, now.month, now.day - daysAgo, 10),
+      feedback:
+          'Score: ${overall.toStringAsFixed(0)}/10 ok\n'
+          'Structure: ${structure.toStringAsFixed(0)}/10 a\n'
+          'Specificity: ${specificity.toStringAsFixed(0)}/10 b',
+    );
+
+    test('names the weakest skill once there is enough to go on', () {
+      final two = [
+        rated(1, 'A', 2, 6, specificity: 4),
+        rated(2, 'B', 1, 6, specificity: 5),
+      ];
+      expect(compute(two).weakestSkill, isNull);
+      final p = compute([...two, rated(3, 'C', 0, 6, specificity: 5)]);
+      expect(p.weakestSkill, FeedbackDimension.specificity);
+      expect(PracticeProgress.tipFor(p.weakestSkill!), contains('number'));
+    });
+
+    test('no weakest skill when everything is strong', () {
+      final p = compute([
+        for (var i = 0; i < 3; i++)
+          rated(i, 'Q$i', i, 8, structure: 8, specificity: 9),
+      ]);
+      expect(p.weakestSkill, isNull);
+    });
+
+    test('low scores come back to practise, lowest first', () {
+      final p = compute([
+        rated(1, 'Why us?', 3, 5),
+        rated(2, 'Tell me about yourself', 2, 3),
+        rated(3, 'Biggest failure?', 1, 9),
+        rated(4, 'Conflict?', 0, 6),
+        rated(5, 'Strengths?', 0, 4),
+      ]);
+      expect(p.retryQuestions.map((q) => q.question), [
+        'Tell me about yourself',
+        'Strengths?',
+        'Why us?',
+      ]);
+    });
+
+    test('a later good answer to the same question takes it off', () {
+      final p = compute([
+        rated(1, 'Why us?', 3, 4),
+        rated(2, 'why us? ', 1, 8),
+        rated(3, 'Conflict?', 0, 5),
+      ]);
+      expect(p.retryQuestions.map((q) => q.question), ['Conflict?']);
     });
   });
 }

@@ -1,3 +1,5 @@
+import 'package:ai_interview/audio/mic_permission.dart';
+import 'package:ai_interview/features/home/practise_again_card.dart';
 import 'package:ai_interview/features/home/progress_card.dart';
 import 'package:ai_interview/storage/app_settings.dart';
 import 'package:ai_interview/storage/database.dart';
@@ -30,7 +32,11 @@ void main() {
     }
   }
 
-  Future<void> answer(String mode, String feedback) async {
+  Future<void> answer(
+    String mode,
+    String feedback, {
+    String question = 'Why us?',
+  }) async {
     final session = await db.createSession(
       profileId: profileId,
       jobDescriptionId: null,
@@ -40,7 +46,7 @@ void main() {
     );
     final q = await db.addQuestion(
       sessionId: session,
-      body: 'Why us?',
+      body: question,
       source: 'typed',
     );
     await db.addAttempt(questionId: q, attemptNo: 1, feedback: feedback);
@@ -60,8 +66,13 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(db),
           clockProvider.overrideWithValue(() => now),
+          micPermissionCheckProvider.overrideWithValue(() async => false),
         ],
-        child: const MaterialApp(home: Scaffold(body: ProgressCard())),
+        child: const MaterialApp(
+          home: Scaffold(
+            body: Column(children: [ProgressCard(), PractiseAgainCard()]),
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -115,5 +126,34 @@ void main() {
     expect(back.interviewDate, DateTime(2026, 12, 24));
     await save(back.copyWith(clearInterviewDate: true));
     expect(AppSettings.fromMap(await db.readSettings()).interviewDate, isNull);
+  });
+
+  testWidgets('weak answers come back with the skill to work on', (
+    tester,
+  ) async {
+    await answer(
+      'coach',
+      'Score: 4/10 Thin.\nSpecificity: 3/10 vague\nStructure: 6/10 ok',
+      question: 'Tell me about yourself',
+    );
+    await answer(
+      'coach',
+      'Score: 5/10 Fine.\nSpecificity: 4/10 vague\nStructure: 7/10 ok',
+    );
+    await answer(
+      'coach',
+      'Score: 9/10 Great.\nSpecificity: 8/10 good\nStructure: 9/10 ok',
+      question: 'Strengths?',
+    );
+    await pump(tester);
+    expect(find.text('Work on specificity'), findsOneWidget);
+    expect(find.text('Tell me about yourself'), findsOneWidget);
+    expect(find.text('Why us?'), findsOneWidget);
+    expect(find.text('Strengths?'), findsNothing);
+  });
+
+  testWidgets('nothing to suggest before any coach scores', (tester) async {
+    await pump(tester);
+    expect(find.byKey(const Key('practiseAgainCard')), findsNothing);
   });
 }

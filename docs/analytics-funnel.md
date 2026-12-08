@@ -14,7 +14,7 @@ that each one is valid for Firebase and described here.
 | Finished the tour | `onboarding_done` | |
 | Added a CV | `cv_added` | `via`: import, paste |
 | Added a job | `job_added` | |
-| Started practising | `practice_started` | `mode`, `input`, `cv_only` |
+| Started practising | `practice_started` | `mode`, `input`, `cv_only`, `source` (`setup` or `practise_again`) |
 | **First value**: got an answer or feedback | `answer_received` | `mode`, `kind` (answer, refined, feedback), `grounded` |
 | Saw the paywall | `paywall_shown` | `reason`: manual, limit |
 | Left the paywall | `paywall_closed` | `premium`: 1 if now premium |

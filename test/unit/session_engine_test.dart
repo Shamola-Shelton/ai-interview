@@ -48,6 +48,7 @@ void main() {
     PipelineFactory? pipeline,
     UsageClient? usage,
     Telemetry telemetry = const NoopTelemetry(),
+    String? firstQuestion,
   }) {
     engine = SessionEngine(
       config: SessionConfig(
@@ -57,6 +58,7 @@ void main() {
         input: input,
         questionCap: cap,
         cvOnly: cvOnly,
+        firstQuestion: firstQuestion,
       ),
       db: db,
       llmFactory: (_) => llm,
@@ -98,6 +100,16 @@ void main() {
       expect(req.cachedPrefix, contains('Led a migration to Postgres'));
       expect(req.cachedPrefix, contains('Senior backend engineer'));
       expect(req.maxOutputTokens, greaterThan(0));
+    });
+
+    test('a session can start on a question to practise again', () async {
+      llm.respond('Score: 8/10 Better.');
+      make(PracticeMode.coach, firstQuestion: '  Why us?  ');
+      await engine.start();
+      expect(engine.state.phase, SessionPhase.userTurn);
+      expect(engine.state.question, 'Why us?');
+      await engine.submitTypedAnswer('Because of the mission.');
+      expect(engine.state.phase, SessionPhase.review);
     });
 
     test('attempt, answer and feedback are stored (text only)', () async {

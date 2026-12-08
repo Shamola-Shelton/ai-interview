@@ -331,6 +331,7 @@ class AppDatabase extends _$AppDatabase {
         for (final r in rows)
           PracticeRecord(
             questionId: r.readTable(questions).id,
+            question: r.readTable(questions).body,
             mode: r.readTable(practiceSessions).mode,
             at: r.readTable(attempts).createdAt,
             feedback: r.readTable(attempts).feedback,

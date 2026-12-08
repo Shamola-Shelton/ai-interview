@@ -181,6 +181,8 @@ class SessionEngine implements SessionActions {
       }
     }
     _set(_state.copyWith(phase: SessionPhase.listening, status: ''));
+    final first = config.firstQuestion?.trim() ?? '';
+    if (first.isNotEmpty && !_ended) await _handleQuestion(first, 'typed');
   }
 
   // ------------------------------------------------------------- pipeline

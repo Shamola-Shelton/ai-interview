@@ -22,13 +22,13 @@ Decisions
 - [x] Structured feedback: scores per dimension, quoted evidence, rewrite. Labelled lines rather than JSON, so it still streams (`lib/llm/coach_feedback.dart`).
 - [x] Quotes are checked against what the user said; a quote the model made up is never shown as theirs.
 - [x] Attempt comparison (first vs latest scored attempt, per dimension).
-- [ ] Weakest-skill suggestions across sessions (needs the scores stored, not just kept in the session).
+- [x] Weakest-skill suggestions across sessions: Home's "Practise next" card names the weakest skill with one tip and lists the lowest-scoring recent questions; one tap starts a Mode 1 attempt at that question.
 - [ ] Classify the question type first, with per-type instructions and word limits.
 - [ ] Try a stronger model for Mode 1 feedback; keep the cheap model for Mode 2.
 
 ## 3. Experience (weeks 4-6)
-- [x] New home: practice-score card with interview-date countdown, streak and daily goal (derived from stored coach scores; framed as practice, not a prediction). "Continue practice" shortcut still open.
-- [ ] Live screen polish: clear listening / thinking / answering states, dark and high-contrast. (App-wide text size S/M/L/XL is done, in Settings > Appearance.)
+- [x] New home: practice-score card with interview-date countdown, streak and daily goal (derived from stored coach scores; framed as practice, not a prediction). "Practise next" restarts weak questions in one tap; the Start button stays pinned on each tab.
+- [x] Live screen polish: thinking vs writing states, a next-step hint, app-wide text size, theme mode and high contrast (Settings > Appearance).
 - [ ] Onboarding to first answer in under 2 minutes.
 - [ ] Accessibility: screen-reader labels, large text, reduced motion.
 
