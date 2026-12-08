@@ -8,66 +8,19 @@ import 'package:ai_interview/llm/context_budget.dart';
 import 'package:ai_interview/llm/grounding.dart';
 import 'package:ai_interview/llm/llm_client.dart';
 import 'package:ai_interview/llm/prompt_builder.dart';
+import 'package:ai_interview/session/answer_capture.dart';
 import 'package:ai_interview/session/listening_pipeline.dart';
 import 'package:ai_interview/session/practice_meter.dart';
+import 'package:ai_interview/session/session_config.dart';
+import 'package:ai_interview/session/session_helpers.dart';
 import 'package:ai_interview/session/session_state.dart';
 import 'package:ai_interview/session/speech_metrics.dart';
 import 'package:ai_interview/session/turn_assigner.dart';
 import 'package:ai_interview/storage/database.dart';
 import 'package:crypto/crypto.dart';
 
-class SessionConfig {
-  const new({
-    required this.profileId,
-    required this.jobId,
-    required this.mode,
-    required this.input,
-    required this.questionCap,
-    this.responseStyle = ResponseStyle.short,
-    this.customInstructions = '',
-    this.cvOnly = false,
-    this.startFullScreen = false,
-    this.buildStoryBank = false,
-    this.silenceWindow = const Duration(milliseconds: 1200),
-    this.answerEndSilence = const Duration(seconds: 3),
-  });
+export 'package:ai_interview/session/session_config.dart';
 
-  final int profileId;
-  final int? jobId;
-  final PracticeMode mode;
-  final InputKind input;
-  final int questionCap;
-  final ResponseStyle responseStyle;
-  final String customInstructions;
-
-  /// Every claim must come from the CV and notes. Off by default: the AI may
-  /// invent believable details so the candidate gets the strongest answer.
-  final bool cvOnly;
-  final bool startFullScreen;
-
-  /// Mode 2: extract a story bank from the CV in the background at start
-  /// (cached per CV + job description, so usually free after the first
-  /// session).
-  final bool buildStoryBank;
-
-  /// Silence that closes one utterance (VAD segmentation).
-  final Duration silenceWindow;
-
-  /// Silence that ends the user's answer turn.
-  final Duration answerEndSilence;
-}
-
-typedef PipelineFactory = Future<ListeningPipeline> Function(
-  void Function(String status) onStatus,
-);
-
-typedef WakelockSetter = Future<void> Function({required bool enabled});
-
-typedef LlmClientFactory = LlmClient Function(
-  void Function(String model) onFallback,
-);
-
-/// Runs one practice session. Mode 1 and Mode 2 share the listening
 /// pipeline; only prompts and the UI flow differ.
 class SessionEngine implements SessionActions {
   new({
@@ -121,9 +74,7 @@ class SessionEngine implements SessionActions {
   StreamSubscription<PipelineEvent>? _pipelineSub;
   StreamSubscription<String>? _llmSub;
   int? _questionId;
-  final _answerParts = <String>[];
-  Duration? _answerFirstStart;
-  Duration? _answerLastEnd;
+  final _answer = AnswerCapture();
   final _typedClock = Stopwatch();
   String? _previousAnswer;
   Future<void> Function()? _retryLlm;
@@ -297,14 +248,12 @@ class SessionEngine implements SessionActions {
         _state.phase == SessionPhase.userTurn ||
         _state.phase == SessionPhase.finishing;
     if (speaker == Speaker.user && answering) {
-      _answerParts.add(t.text);
-      _answerFirstStart ??= t.start;
-      _answerLastEnd = t.end;
+      _answer.add(t.text, start: t.start, end: t.end);
       _set(
         _state.copyWith(
           lines: lines,
           livePartial: '',
-          answerText: _answerParts.join(' '),
+          answerText: _answer.text,
         ),
       );
       return;
@@ -442,20 +391,6 @@ class SessionEngine implements SessionActions {
 
   // ---------------------------------------------------------- model answer
 
-  String? _recentInterviewerContext() {
-    final interviewerLines = _state.lines
-        .where((l) => l.speaker == Speaker.interviewer)
-        .toList();
-    if (interviewerLines.isEmpty) return null;
-    final recent = interviewerLines.length <= 2
-        ? interviewerLines
-        : interviewerLines.sublist(interviewerLines.length - 2);
-    return recent
-        .map((l) => l.text.trim())
-        .where((t) => t.isNotEmpty)
-        .join(' ');
-  }
-
   bool _questionFromSpeech = false;
   String _storyBank = '';
 
@@ -507,7 +442,7 @@ class SessionEngine implements SessionActions {
     );
     final buffer = StringBuffer();
     final fromSpeech = _questionFromSpeech && _state.heardQuestion == null;
-    final interviewerContext = _recentInterviewerContext();
+    final interviewerContext = recentInterviewerContext(_state.lines);
     var answer = '';
     var unsupported = <String>[];
     // One pass, plus one rewrite if the answer states figures that are not
@@ -535,7 +470,7 @@ class SessionEngine implements SessionActions {
               modelAnswer: split.body,
               heardQuestion: split.heard == null
                   ? _state.heardQuestion
-                  : _heardIfDifferent(split.heard, question),
+                  : heardIfDifferent(split.heard, question),
             ),
           );
         },
@@ -573,15 +508,11 @@ class SessionEngine implements SessionActions {
     unawaited(write.whenComplete(() => _writes.remove(write)));
     await write;
     if (_ended) return;
-    final item = QuestionReviewItem(question: question, modelAnswer: answer);
-    final updatedItems = [..._state.reviewItems];
-    if (attemptNo > 1 &&
-        updatedItems.isNotEmpty &&
-        updatedItems.last.question == question) {
-      updatedItems[updatedItems.length - 1] = item;
-    } else {
-      updatedItems.add(item);
-    }
+    final updatedItems = withReviewItem(
+      _state.reviewItems,
+      QuestionReviewItem(question: question, modelAnswer: answer),
+      attemptNo: attemptNo,
+    );
     _set(
       _state.copyWith(
         phase: SessionPhase.modelAnswerReady,
@@ -590,13 +521,6 @@ class SessionEngine implements SessionActions {
         reviewItems: updatedItems,
       ),
     );
-  }
-
-  static String? _heardIfDifferent(String? heard, String question) {
-    if (heard == null) return null;
-    String norm(String s) =>
-        s.toLowerCase().replaceAll(RegExp('[^a-z0-9 ]'), '').trim();
-    return norm(heard) == norm(question) ? null : heard;
   }
 
   @override
@@ -634,9 +558,7 @@ class SessionEngine implements SessionActions {
   // ------------------------------------------------------------ answering
 
   Future<void> _beginAnswer() async {
-    _answerParts.clear();
-    _answerFirstStart = null;
-    _answerLastEnd = null;
+    _answer.clear();
     _set(
       _state.copyWith(
         phase: SessionPhase.userTurn,
@@ -683,7 +605,7 @@ class SessionEngine implements SessionActions {
     }
     _turns.endUserTurn();
     if (_ended) return;
-    final answer = _answerParts.join(' ').trim();
+    final answer = _answer.text.trim();
     if (answer.isEmpty) {
       _set(
         _state.copyWith(
@@ -696,9 +618,7 @@ class SessionEngine implements SessionActions {
       );
       return;
     }
-    final first = _answerFirstStart ?? Duration.zero;
-    final last = _answerLastEnd ?? first;
-    await _finalizeAnswer(answer, last - first);
+    await _finalizeAnswer(answer, _answer.duration);
   }
 
   /// Typed answer (text practice or fallback when audio is unavailable).

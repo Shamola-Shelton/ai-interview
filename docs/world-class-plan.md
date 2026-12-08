@@ -12,7 +12,9 @@ Decisions
 - [x] Grounded by default; "Answer source" toggle on the setup screen for both modes.
 - [x] 200-question eval set across roles and CV quality, with a baseline comparison that fails on regressions (`tool/eval/dataset.dart`, `tool/eval_answers.dart`).
 - [ ] First real baseline run against the live backend, and an LLM-judge pass for relevance and naturalness.
-- [ ] Split `live_session_screen.dart` (1,796 lines) and `session_engine.dart` (956 lines).
+- [x] Split `live_session_screen.dart`: 1,796 to 339 lines, widgets in `lib/features/live_session/widgets/`.
+- [x] `session_engine.dart`: config, answer capture and pure helpers extracted (956 to 876 lines), with tests.
+- [ ] `session_engine.dart`: the LLM runner and the model-answer / feedback steps still share state with the engine; split them by phase once there is a regression test per phase.
 - [ ] Funnel analytics: install, first session, first feedback, paywall view, purchase, week-4 return.
 
 ## 2. Mode 1 upgrade (weeks 2-4)
