@@ -50,7 +50,8 @@ class StatusBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final (icon, label) = describe(state);
-    final tip = hint(state);
+    // Small phones keep the fixed header short; the buttons say enough.
+    final tip = MediaQuery.sizeOf(context).height < 640 ? null : hint(state);
     final yourTurn = state.phase == SessionPhase.userTurn;
     final working =
         state.phase == SessionPhase.preparing ||
@@ -115,12 +116,13 @@ class StatusBar extends StatelessWidget {
                           ?.copyWith(color: fg),
                     ),
                   if (state.status.isEmpty && listening) ...[
-                    Text(
-                      tip!,
-                      key: const Key('statusHint'),
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: fg),
-                    ),
+                    if (tip != null)
+                      Text(
+                        tip,
+                        key: const Key('statusHint'),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: fg),
+                      ),
                     Padding(
                       padding: const EdgeInsets.only(top: 6, right: 8),
                       child: LevelMeter(levelDb: state.levelDb, color: fg),
