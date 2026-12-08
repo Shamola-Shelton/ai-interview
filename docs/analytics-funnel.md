@@ -11,7 +11,7 @@ that each one is valid for Firebase and described here.
 | Step | Event | Parameters |
 |------|-------|------------|
 | Installed | `first_open` (Firebase sends this itself) | |
-| Finished the tour | `onboarding_done` | |
+| Finished the tour | `onboarding_done` | `next` (`home` or `first_question`) |
 | Added a CV | `cv_added` | `via`: import, paste |
 | Added a job | `job_added` | |
 | Started practising | `practice_started` | `mode`, `input`, `cv_only`, `source` (`setup` or `practise_again`) |

@@ -29,7 +29,7 @@ Decisions
 ## 3. Experience (weeks 4-6)
 - [x] New home: practice-score card with interview-date countdown, streak and daily goal (derived from stored coach scores; framed as practice, not a prediction). "Practise next" restarts weak questions in one tap; the Start button stays pinned on each tab.
 - [x] Live screen polish: thinking vs writing states, a next-step hint, app-wide text size, theme mode and high contrast (Settings > Appearance).
-- [ ] Onboarding to first answer in under 2 minutes.
+- [x] Onboarding to first answer in under 2 minutes: "Try one question now" at the end of the tour makes a profile if needed and opens a Mode 1 answer to "Tell me about yourself."
 - [ ] Accessibility: screen-reader labels, large text, reduced motion.
 
 ## 4. Logic and reliability (ongoing)

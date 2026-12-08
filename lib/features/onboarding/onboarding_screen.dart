@@ -4,6 +4,7 @@ import 'package:ai_interview/app/routes.dart';
 import 'package:ai_interview/app/theme.dart';
 import 'package:ai_interview/audio/mic_permission.dart';
 import 'package:ai_interview/features/common/rehearsal_banner.dart';
+import 'package:ai_interview/session/session_engine.dart';
 import 'package:ai_interview/session/session_state.dart';
 import 'package:ai_interview/storage/providers.dart';
 import 'package:ai_interview/telemetry/events.dart';
@@ -25,6 +26,9 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 
   /// Number of steps in the tour.
   static const steps = 5;
+
+  /// The question a new user answers first: everyone has an answer to it.
+  static const firstQuestion = 'Tell me about yourself.';
 
   @override
   ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -64,11 +68,53 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       return;
     }
     setState(() => _busy = true);
-    ref.read(telemetryProvider).event(Events.onboardingDone);
+    ref.read(telemetryProvider).event(Events.onboardingDone, {'next': 'home'});
     await ref
         .read(settingsProvider.notifier)
         .edit((s) => s.copyWith(rehearsalAcknowledged: true));
     if (mounted) setState(() => _busy = false);
+  }
+
+  /// Straight into one Mode 1 answer with feedback, before any setup: a
+  /// profile is made if there is none, and the CV can come later.
+  Future<void> _tryFirstQuestion() async {
+    final router = GoRouter.of(context);
+    final db = ref.read(databaseProvider);
+    setState(() => _busy = true);
+    ref.read(telemetryProvider).event(Events.onboardingDone, {
+      'next': 'first_question',
+    });
+    final settings = await ref.read(settingsProvider.future);
+    final profiles = await db.watchProfiles().first;
+    final profileId =
+        settings.activeProfileId ??
+        profiles.firstOrNull?.id ??
+        await db.createProfile(name: 'Me');
+    await ref
+        .read(settingsProvider.notifier)
+        .edit(
+          (s) => s.copyWith(
+            rehearsalAcknowledged: true,
+            activeProfileId: profileId,
+          ),
+        );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    router.go(Routes.home);
+    await router.push(
+      Routes.liveSession,
+      extra: SessionConfig(
+        profileId: profileId,
+        jobId: null,
+        mode: PracticeMode.coach,
+        input: (_micGranted ?? false) ? InputKind.mic : InputKind.typed,
+        questionCap: 3,
+        cvOnly: settings.cvOnly,
+        silenceWindow: Duration(milliseconds: settings.silenceWindowMs),
+        answerEndSilence: Duration(milliseconds: settings.answerEndSilenceMs),
+        firstQuestion: OnboardingScreen.firstQuestion,
+      ),
+    );
   }
 
   @override
@@ -198,10 +244,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 _Step(
                   hero: const _Hero(icon: Icons.rocket_launch_outlined),
                   title: "You're ready",
-                  body: 'The home screen has a short checklist: add your CV, '
-                      'add the job you want, allow the microphone, then try '
-                      'your first practice. Without a CV the AI invents a '
-                      'believable background, so you can still start.',
+                  body: 'Try one question now and get feedback in about a '
+                      'minute, or go to the home screen and add your CV and '
+                      'the job first. Answers use only facts from your CV, '
+                      'so adding it makes them about you.',
                   extra: [
                     if (!widget.replay)
                       Card(
@@ -216,6 +262,18 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                             'For practising with recorded or mock '
                             'interviews, not for use during a real one.',
                           ),
+                        ),
+                      ),
+                    if (!widget.replay)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: OutlinedButton.icon(
+                          key: const Key('tryFirstQuestion'),
+                          onPressed: _acknowledged && !_busy
+                              ? _tryFirstQuestion
+                              : null,
+                          icon: const Icon(Icons.bolt_outlined),
+                          label: const Text('Try one question now'),
                         ),
                       ),
                   ],
