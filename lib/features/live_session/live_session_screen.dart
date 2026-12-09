@@ -226,7 +226,6 @@ class _LiveSessionViewState extends State<LiveSessionView>
             IconButton(
               key: const Key('fullScreenButton'),
               tooltip: 'Full screen',
-              visualDensity: VisualDensity.compact,
               constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
               icon: const Icon(Icons.fullscreen),
               onPressed: () => _setFullScreen(true),
@@ -234,7 +233,6 @@ class _LiveSessionViewState extends State<LiveSessionView>
           if (s.phase != SessionPhase.ended)
             IconButton(
               tooltip: 'End session',
-              visualDensity: VisualDensity.compact,
               constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
               icon: const Icon(Icons.stop_circle_outlined),
               onPressed: () => Navigator.of(context).maybePop(),
@@ -245,7 +243,9 @@ class _LiveSessionViewState extends State<LiveSessionView>
         children: [
           const RehearsalBanner(),
           StatusBar(state: s),
-          FlowSteps(state: s),
+          // Short phones: the status bar already names the step, and the
+          // space goes to the answer.
+          if (MediaQuery.sizeOf(context).height >= 640) FlowSteps(state: s),
           if (s.mode == PracticeMode.model && s.phase != SessionPhase.ended)
             ResponseStyleBar(state: s, actions: a),
           if (s.audioUnavailable != null && s.input == InputKind.mic)

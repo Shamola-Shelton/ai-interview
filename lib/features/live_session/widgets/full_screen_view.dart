@@ -50,34 +50,49 @@ class _FullScreenViewState extends State<FullScreenView> {
               child: Row(
                 children: [
                   Expanded(child: StatusBar(state: s)),
-                  IconButton(
-                    key: const Key('fontSmallerButton'),
-                    tooltip: 'Smaller text',
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.text_decrease),
-                    onPressed: _teleprompterScale <= 0.85
-                        ? null
-                        : () => setState(
-                            () => _teleprompterScale =
-                                (_teleprompterScale - 0.1).clamp(0.8, 1.5),
-                          ),
-                  ),
-                  IconButton(
-                    key: const Key('fontLargerButton'),
-                    tooltip: 'Larger text',
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.text_increase),
-                    onPressed: _teleprompterScale >= 1.45
-                        ? null
-                        : () => setState(
-                            () => _teleprompterScale =
-                                (_teleprompterScale + 0.1).clamp(0.8, 1.5),
-                          ),
-                  ),
+                  // Narrow phones: the two size buttons go into one menu so
+                  // the status keeps its room.
+                  if (MediaQuery.sizeOf(context).width < 400)
+                    PopupMenuButton<double>(
+                      key: const Key('fontSizeMenu'),
+                      tooltip: 'Text size',
+                      icon: const Icon(Icons.format_size),
+                      onSelected: (step) => setState(
+                        () => _teleprompterScale = (_teleprompterScale + step)
+                            .clamp(0.8, 1.5),
+                      ),
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: -0.1, child: Text('Smaller text')),
+                        PopupMenuItem(value: 0.1, child: Text('Larger text')),
+                      ],
+                    )
+                  else ...[
+                    IconButton(
+                      key: const Key('fontSmallerButton'),
+                      tooltip: 'Smaller text',
+                      icon: const Icon(Icons.text_decrease),
+                      onPressed: _teleprompterScale <= 0.85
+                          ? null
+                          : () => setState(
+                              () => _teleprompterScale =
+                                  (_teleprompterScale - 0.1).clamp(0.8, 1.5),
+                            ),
+                    ),
+                    IconButton(
+                      key: const Key('fontLargerButton'),
+                      tooltip: 'Larger text',
+                      icon: const Icon(Icons.text_increase),
+                      onPressed: _teleprompterScale >= 1.45
+                          ? null
+                          : () => setState(
+                              () => _teleprompterScale =
+                                  (_teleprompterScale + 0.1).clamp(0.8, 1.5),
+                            ),
+                    ),
+                  ],
                   IconButton(
                     key: const Key('exitFullScreenButton'),
                     tooltip: 'Exit full screen',
-                    visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.fullscreen_exit),
                     onPressed: () => widget.onExit(),
                   ),

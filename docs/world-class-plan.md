@@ -30,7 +30,7 @@ Decisions
 - [x] New home: practice-score card with interview-date countdown, streak and daily goal (derived from stored coach scores; framed as practice, not a prediction). "Practise next" restarts weak questions in one tap; the Start button stays pinned on each tab.
 - [x] Live screen polish: thinking vs writing states, a next-step hint, app-wide text size, theme mode and high contrast (Settings > Appearance).
 - [x] Onboarding to first answer in under 2 minutes: "Try one question now" at the end of the tour makes a profile if needed and opens a Mode 1 answer to "Tell me about yourself."
-- [ ] Accessibility: screen-reader labels, large text, reduced motion.
+- [x] Accessibility: 48 px tap targets, labelled controls and WCAG text contrast checked by `test/widget/accessibility_test.dart` in light, dark and high contrast; reduced motion respected (pulse, tour, splash); text size setting.
 
 ## 4. Logic and reliability (ongoing)
 - [ ] LLM fallback for uncertain question detection; measure precision and recall on real audio.

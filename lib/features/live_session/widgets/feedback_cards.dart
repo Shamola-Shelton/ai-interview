@@ -327,7 +327,6 @@ class _ProgressSummary extends StatelessWidget {
                 for (final e in progress.dimensions.entries)
                   Chip(
                     key: Key('progress_${e.key.name}'),
-                    visualDensity: VisualDensity.compact,
                     label: Text('${e.key.label} ${_signed(e.value)}'),
                     side: BorderSide(
                       color: SemanticColors.forScore(

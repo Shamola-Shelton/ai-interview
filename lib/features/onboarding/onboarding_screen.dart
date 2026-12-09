@@ -51,11 +51,18 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     super.dispose();
   }
 
-  Future<void> _goTo(int page) => _pages.animateToPage(
-    page,
-    duration: const Duration(milliseconds: 380),
-    curve: Curves.easeOutCubic,
-  );
+  Future<void> _goTo(int page) async {
+    // Reduced motion: jump instead of sliding.
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pages.jumpToPage(page);
+      return;
+    }
+    await _pages.animateToPage(
+      page,
+      duration: const Duration(milliseconds: 380),
+      curve: Curves.easeOutCubic,
+    );
+  }
 
   Future<void> _askMic() async {
     final granted = await ref.read(micPermissionRequestProvider)();

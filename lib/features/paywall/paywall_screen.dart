@@ -377,7 +377,7 @@ class _PlanCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Card(
+    final card = Card(
       color: selected ? scheme.primaryContainer.withValues(alpha: 0.6) : null,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
@@ -443,6 +443,13 @@ class _PlanCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+    // Read out as one option in a group, with whether it is chosen.
+    return Semantics(
+      button: true,
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      child: card,
     );
   }
 }

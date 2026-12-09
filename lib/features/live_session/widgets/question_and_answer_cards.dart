@@ -128,7 +128,6 @@ class ModelAnswerCard extends StatelessWidget {
                     tooltip: s.answerSaved
                         ? 'Saved to this job'
                         : 'Save to answer library',
-                    visualDensity: VisualDensity.compact,
                     icon: Icon(
                       s.answerSaved ? Icons.bookmark : Icons.bookmark_outline,
                       size: 18,
@@ -145,7 +144,6 @@ class ModelAnswerCard extends StatelessWidget {
                 if (!generating && s.modelAnswer.isNotEmpty)
                   IconButton(
                     tooltip: 'Copy answer',
-                    visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.copy_outlined, size: 18),
                     onPressed: () {
                       unawaited(
@@ -233,7 +231,6 @@ class ModelAnswerActions extends StatelessWidget {
                   key: Key('refine_${r.name}'),
                   avatar: const Icon(Icons.tune, size: 16),
                   label: Text(r.label),
-                  visualDensity: VisualDensity.compact,
                   onPressed: () => a.refineModelAnswer(r),
                 ),
             ],

@@ -38,8 +38,15 @@ class ResponseStyleBar extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 selected: s.responseStyle == style,
                 selectedColor: palette.container,
+                // Explicit, so the label stays readable on the mode colour
+                // in every theme, high contrast included.
+                labelStyle: TextStyle(
+                  color: s.responseStyle == style
+                      ? palette.onContainer
+                      : Theme.of(context).colorScheme.onSurface,
+                ),
+                checkmarkColor: palette.onContainer,
                 onSelected: (_) => a.setResponseStyle(style),
-                visualDensity: VisualDensity.compact,
               ),
             ),
         ],
@@ -126,7 +133,6 @@ class ListeningHelp extends StatelessWidget {
                         key: const Key('restartMic'),
                         style: TextButton.styleFrom(
                           padding: EdgeInsets.zero,
-                          visualDensity: VisualDensity.compact,
                         ),
                         icon: const Icon(Icons.restart_alt, size: 18),
                         label: const Text('Not transcribing? Restart mic'),

@@ -151,6 +151,8 @@ class _ProfileSwitcherPill extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Container(
+          // 48 tall: the minimum comfortable tap target.
+          constraints: const BoxConstraints(minHeight: 48),
           padding: const EdgeInsets.fromLTRB(6, 5, 10, 5),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24),
@@ -238,7 +240,6 @@ class _TopAllowanceChip extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.only(right: 4),
       child: ActionChip(
-        visualDensity: VisualDensity.compact,
         backgroundColor: bg,
         side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
         avatar: Icon(
@@ -320,7 +321,6 @@ class _AllowanceCard extends ConsumerWidget {
                 TextButton(
                   key: const Key('goPremium'),
                   style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
                   ),
                   onPressed: () async {
                     await showPaywall(context);
@@ -677,7 +677,6 @@ class _PrepTab extends ConsumerWidget {
                         ),
                         IconButton(
                           tooltip: 'Copy answer',
-                          visualDensity: VisualDensity.compact,
                           icon: const Icon(Icons.copy_outlined, size: 18),
                           onPressed: () {
                             unawaited(
@@ -690,7 +689,6 @@ class _PrepTab extends ConsumerWidget {
                         ),
                         IconButton(
                           tooltip: 'Remove',
-                          visualDensity: VisualDensity.compact,
                           icon: const Icon(Icons.delete_outline, size: 18),
                           onPressed: () => ref
                               .read(databaseProvider)
@@ -732,7 +730,6 @@ class _PrepSectionHeader extends StatelessWidget {
           Expanded(child: _SectionLabel(title)),
           TextButton(
             style: TextButton.styleFrom(
-              visualDensity: VisualDensity.compact,
               padding: const EdgeInsets.symmetric(horizontal: 8),
             ),
             onPressed: onAction,

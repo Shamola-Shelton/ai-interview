@@ -103,7 +103,6 @@ class FeedbackView extends StatelessWidget {
                 IconButton(
                   key: const Key('copyRewrite'),
                   tooltip: 'Copy rewrite',
-                  visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.copy_outlined, size: 18),
                   onPressed: () {
                     unawaited(Clipboard.setData(ClipboardData(text: rewrite)));
@@ -215,7 +214,9 @@ class _DimensionRow extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          ClipRRect(
+          // The score is read out from the text above; the bar is decoration.
+          ExcludeSemantics(
+            child: ClipRRect(
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
               value: score.score / 10,
@@ -223,6 +224,7 @@ class _DimensionRow extends StatelessWidget {
               color: semantic.accent,
               backgroundColor: semantic.background,
             ),
+          ),
           ),
           if (score.note.isNotEmpty)
             Padding(
