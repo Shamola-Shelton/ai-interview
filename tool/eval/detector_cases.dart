@@ -1,0 +1,56 @@
+/// Interviewer lines as speech recognition writes them (lower case, no
+/// punctuation unless said), labelled question or not. Measures the
+/// keyword detector; `test/unit/detector_eval_test.dart` fails if precision
+/// or recall drops below the recorded baseline.
+library;
+
+const detectorCases = <(String, bool)>[
+  // Questions and prompts.
+  ('tell me about yourself', true),
+  ('so tell me about a time you led a team', true),
+  ('why do you want to work here', true),
+  ('what is your biggest weakness', true),
+  ('can you walk me through your cv', true),
+  ('how would you design a url shortener', true),
+  ('describe a conflict you had with a colleague', true),
+  ('give me an example of a hard decision you made', true),
+  ('have you ever missed a deadline', true),
+  ('where do you see yourself in five years', true),
+  ('what motivates you', true),
+  ('okay great so why are you leaving your current job', true),
+  ('i would like to hear about your biggest achievement', true),
+  ('walk me through how you debug a slow query', true),
+  ('do you have any questions for us', true),
+  ('what salary are you expecting', true),
+  ('how do you handle pressure', true),
+  ('could you explain the difference between a process and a thread', true),
+  ('talk me through your last project', true),
+  ('are you comfortable working with legacy code', true),
+  ('what did you learn from that', true),
+  ('which of your projects are you proudest of', true),
+  ('share an experience where you failed', true),
+  ('explain how you would scale this service', true),
+  ('is there anything you would do differently', true),
+  ('your experience with distributed systems', true),
+  ('your thoughts on remote work', true),
+  ('the biggest risk in your last launch', true),
+  // Statements, acknowledgements and small talk the coach should not answer.
+  ('welcome my name is sam', false),
+  ('thanks for coming in today', false),
+  ('okay great', false),
+  ('that makes sense', false),
+  ('we are a team of forty engineers', false),
+  ('what we look for is ownership', false),
+  ('how we work is very collaborative', false),
+  ('i will start with a few questions about your background', false),
+  ('the role reports to the head of engineering', false),
+  ('perfect thank you', false),
+  ('let me tell you a bit about the company', false),
+  ('we use go and postgres', false),
+  ('i see', false),
+  ('interesting', false),
+  ('right so', false),
+  ('that is all from me', false),
+  ('we will be in touch next week', false),
+  ('i am the hiring manager for this team', false),
+];

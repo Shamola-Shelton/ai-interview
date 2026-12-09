@@ -33,7 +33,8 @@ Decisions
 - [x] Accessibility: 48 px tap targets, labelled controls and WCAG text contrast checked by `test/widget/accessibility_test.dart` in light, dark and high contrast; reduced motion respected (pulse, tour, splash); text size setting.
 
 ## 4. Logic and reliability (ongoing)
-- [ ] LLM fallback for uncertain question detection; measure precision and recall on real audio.
+- [x] LLM fallback for missed questions: an interviewer line of 5+ words the rules skip is checked once with a 5-token YES/NO call after 2.5 s of quiet (`question_check` event). Keyword detector measured on a labelled set (`tool/eval/detector_cases.dart`): precision 100%, recall 89%, gated in tests.
+- [ ] Measure precision and recall on real interview audio (needs recordings; run them through Settings > Test transcription).
 - [ ] Turn-taking: adjustable silence, visible "I'm done", warning when the interviewer's voice is picked up.
 - [ ] Editable transcript before the LLM call; retry for incomplete answers.
 - [ ] Backend alerts on provider failure rates; cost per active user.

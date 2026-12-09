@@ -620,6 +620,25 @@ class PromptBuilder {
     );
   }
 
+  /// A yes/no check for an interviewer line the keyword rules did not
+  /// recognise as a question. Tiny and on the fast model.
+  static LlmRequest questionCheck(String line) => LlmRequest(
+    cachedPrefix:
+        'You classify one line said by a job interviewer. Reply with one '
+        'word: YES if it asks or invites the candidate to answer something '
+        '(a question, a request such as "talk me through", or a prompt), NO '
+        'if it is a statement, small acknowledgement or the interviewer '
+        'talking about the company.',
+    userTurn: 'Line: "${line.trim()}"',
+    maxOutputTokens: questionCheckMaxTokens,
+  );
+
+  static const questionCheckMaxTokens = 5;
+
+  /// Whether a [questionCheck] reply means yes.
+  static bool saysYes(String reply) =>
+      reply.trim().toUpperCase().startsWith('YES');
+
   /// The question type for the coach: what to judge structure against.
   static String _typeLine(String question) {
     final type = QuestionType.of(question);

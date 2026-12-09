@@ -594,6 +594,44 @@ void main() {
       expect(llm.requests, isEmpty);
     });
 
+    test('a missed question is checked with the LLM after a pause', () async {
+      recognizer = ScriptedRecognizer([
+        'SO NEXT YOUR EXPERIENCE WITH DISTRIBUTED SYSTEMS',
+      ]);
+      llm.respond('YES');
+      make(PracticeMode.coach, input: InputKind.mic, pipeline: factory());
+      await engine.start();
+      await audio.feed(concat([tone(2), silence(1)]));
+      expect(engine.state.phase, SessionPhase.listening);
+      expect(llm.requests, isEmpty, reason: 'waits for the pause');
+      await audio.feed(silence(2.5));
+      await pumpEventQueue();
+      expect(llm.requests.single.maxOutputTokens, 5);
+      expect(llm.requests.single.userTurn, contains('distributed systems'));
+      expect(engine.state.phase, SessionPhase.userTurn);
+      expect(
+        engine.state.question,
+        'So next your experience with distributed systems',
+      );
+    });
+
+    test('a NO from the check keeps listening', () async {
+      recognizer = ScriptedRecognizer([
+        'WE ARE A TEAM OF FORTY ENGINEERS IN LONDON',
+      ]);
+      llm.respond('NO');
+      make(PracticeMode.coach, input: InputKind.mic, pipeline: factory());
+      await engine.start();
+      await audio.feed(concat([tone(2), silence(4)]));
+      await pumpEventQueue();
+      expect(llm.requests, hasLength(1));
+      expect(engine.state.phase, SessionPhase.listening);
+      // Checked once, not on every tick.
+      await audio.feed(silence(3));
+      await pumpEventQueue();
+      expect(llm.requests, hasLength(1));
+    });
+
     test('"treat as question" recovers a missed question', () async {
       recognizer = ScriptedRecognizer([
         'YOUR EXPERIENCE WITH DISTRIBUTED SYSTEMS',

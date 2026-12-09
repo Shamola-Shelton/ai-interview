@@ -13,6 +13,7 @@ import 'package:ai_interview/llm/question_type.dart';
 import 'package:ai_interview/session/answer_capture.dart';
 import 'package:ai_interview/session/listening_pipeline.dart';
 import 'package:ai_interview/session/practice_meter.dart';
+import 'package:ai_interview/session/question_fallback.dart';
 import 'package:ai_interview/session/session_config.dart';
 import 'package:ai_interview/session/session_helpers.dart';
 import 'package:ai_interview/session/session_state.dart';
@@ -228,6 +229,10 @@ class SessionEngine implements SessionActions {
   }
 
   void _onTick(PipelineTick t) {
+    if (_state.phase == SessionPhase.listening && config.questionFallback) {
+      final line = _fallback.due(now: t.now, inSpeech: t.inSpeech);
+      if (line != null) unawaited(_checkMissedQuestion(line));
+    }
     if (_state.phase != SessionPhase.userTurn) {
       if ((t.levelDb - _state.levelDb).abs() > 3) {
         _set(_state.copyWith(levelDb: t.levelDb));
@@ -273,6 +278,7 @@ class SessionEngine implements SessionActions {
     if (speaker == Speaker.interviewer &&
         _state.phase == SessionPhase.listening) {
       var found = detector.detect(t.text);
+      var heard = t.text;
       if (found == null &&
           lines.length >= 2 &&
           _listeningLineStart < lines.length - 1) {
@@ -281,10 +287,16 @@ class SessionEngine implements SessionActions {
         final prev = lines[lines.length - 2];
         if (prev.speaker == Speaker.interviewer &&
             (t.start - prev.start) <= const Duration(seconds: 6)) {
-          found = detector.detect('${prev.text} ${t.text}');
+          heard = '${prev.text} ${t.text}';
+          found = detector.detect(heard);
         }
       }
-      if (found != null) await _handleQuestion(found.text, 'detected');
+      if (found != null) {
+        _fallback.clear();
+        await _handleQuestion(found.text, 'detected');
+      } else {
+        _fallback.missed(heard, t.end);
+      }
     }
   }
 
@@ -348,7 +360,29 @@ class SessionEngine implements SessionActions {
     await _handleQuestion(chosen, 'manual');
   }
 
+  /// Asks the LLM whether a line the rules skipped was a question. Never
+  /// shows an error: the "Treat as question" button is always there.
+  Future<void> _checkMissedQuestion(String line) async {
+    var yes = false;
+    try {
+      final reply = await _llm
+          .stream(PromptBuilder.questionCheck(line))
+          .join()
+          .timeout(const Duration(seconds: 6));
+      yes = PromptBuilder.saysYes(reply);
+    } on Object {
+      return;
+    }
+    _track(Events.questionCheck, {'result': yes ? 'yes' : 'no'});
+    if (yes && !_ended && _state.phase == SessionPhase.listening) {
+      await _handleQuestion(line, 'llm');
+    }
+  }
+
+  final _fallback = QuestionFallback();
+
   Future<void> _handleQuestion(String text, String source) async {
+    _fallback.clear();
     final phase = _state.phase;
     if (phase != SessionPhase.listening &&
         phase != SessionPhase.modelAnswerReady &&
@@ -761,6 +795,7 @@ class SessionEngine implements SessionActions {
     await _cancelLlm();
     _turns.endUserTurn();
     _pipeline?.resetListening();
+    _fallback.clear();
     _listeningLineStart = _state.lines.length;
     final nextCap = (_state.mode == PracticeMode.model && _state.capReached)
         ? _state.questionCap + 10

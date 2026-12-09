@@ -15,12 +15,12 @@ abstract final class Events {
   static const jobAdded = 'job_added';
 
   /// Start was tapped on the practice setup screen.
-  /// Parameters: mode, input, cv_only.
+  /// Parameters: mode, input, cv_only, source.
   static const practiceStarted = 'practice_started';
 
   /// The AI finished an answer (Mode 2) or feedback (Mode 1). The first
   /// occurrence per user is the "first value" step of the funnel.
-  /// Parameters: mode, kind (answer, refined, feedback), grounded.
+  /// Parameters: mode, kind (answer, refined, feedback), grounded, qtype.
   static const answerReceived = 'answer_received';
 
   /// A session ended. Parameters: mode, questions, llm_calls.
@@ -42,6 +42,11 @@ abstract final class Events {
   /// The home checklist was hidden. Parameters: steps_done.
   static const guideHidden = 'guide_hidden';
 
+  /// The LLM was asked whether an interviewer line the rules missed was a
+  /// question. Parameters: result (yes, no). Yes/no ratio shows how much
+  /// the rules miss.
+  static const questionCheck = 'question_check';
+
   static const all = [
     onboardingDone,
     cvAdded,
@@ -54,6 +59,7 @@ abstract final class Events {
     subscribed,
     llmError,
     guideHidden,
+    questionCheck,
   ];
 
   /// Names Firebase reserves: logging one is refused (this is how

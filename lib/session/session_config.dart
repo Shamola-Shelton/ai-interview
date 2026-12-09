@@ -17,6 +17,7 @@ class SessionConfig {
     this.silenceWindow = const Duration(milliseconds: 1200),
     this.answerEndSilence = const Duration(seconds: 3),
     this.firstQuestion,
+    this.questionFallback = true,
   });
 
   final int profileId;
@@ -47,6 +48,10 @@ class SessionConfig {
   /// A question to start with, without waiting to hear one: "practise
   /// again" on the home screen.
   final String? firstQuestion;
+
+  /// Ask the LLM about interviewer lines the keyword rules did not
+  /// recognise as a question (mic input only).
+  final bool questionFallback;
 }
 
 typedef PipelineFactory = Future<ListeningPipeline> Function(
