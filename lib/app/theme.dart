@@ -1,5 +1,6 @@
 import 'package:ai_interview/session/session_state.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Mode-specific visual accent palette: Teal/Emerald for Coach mode and
 /// Indigo/Violet for Model Answers mode.
@@ -239,6 +240,9 @@ ThemeData buildTheme(Brightness brightness, {bool highContrast = false}) {
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
+      systemOverlayStyle: isDark
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
       titleTextStyle: text.titleLarge?.copyWith(fontSize: 22),
     ),
     cardTheme: CardThemeData(

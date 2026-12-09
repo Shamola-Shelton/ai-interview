@@ -190,13 +190,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 _Step(
                   hero: const _Hero(icon: Icons.mic_none_rounded),
                   title: 'How it works',
-                  body: 'Play a mock or recorded interview and keep your '
-                      'phone near the speaker, or just type the questions.',
+                  body: 'Pick a practice question, play a mock or recorded '
+                      'interview near your phone, or type your own.',
                   extra: [
                     const _Numbered(
                       1,
-                      'The app hears each question and turns it into text '
-                      'right on your phone.',
+                      'Speak or play each question — the app turns speech '
+                      'into text right on your phone.',
                     ),
                     const _Numbered(
                       2,
@@ -236,9 +236,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                             'ask for feedback.',
                       ],
                       footnote:
-                          "Text goes through the app's AI service to a hosted "
-                          'AI model provider. The service does not store or '
-                          'log what you send.',
+                          "Text goes through the app's AI service to hosted "
+                          'AI model providers (Google Gemini, with Groq as a '
+                          'backup). The service does not store or log what '
+                          'you send.',
                     ),
                     const _InfoCard(
                       title: 'Crash reports',
@@ -289,9 +290,31 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           subtitle: const Text(
                             'Your CV, job description, questions and answers '
                             'go to Google Gemini (or Groq as a backup) to '
-                            'write the answers. Never your voice. Details '
-                            'under "What is sent to the AI".',
+                            'write the answers. Never your voice. You can '
+                            'withdraw this any time in Settings.',
                           ),
+                        ),
+                      ),
+                    if (!widget.replay)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          key: const Key('onboardingPrivacyLink'),
+                          onPressed: () => context.push(Routes.privacy),
+                          icon: const Icon(
+                            Icons.privacy_tip_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Full privacy details'),
+                        ),
+                      ),
+                    if (!widget.replay && !ready)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          'Tick both boxes above to continue.',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ),
                     if (!widget.replay)
