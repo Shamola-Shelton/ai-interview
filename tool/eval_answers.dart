@@ -18,6 +18,11 @@
 //   --baseline=PATH    compare with an earlier summary; exit code 1 when a
 //                      rate drops by more than --tolerance (default 5 points)
 //   --tolerance=N
+//   --judge            also ask a model to rate each answer for relevance
+//                      and naturalness (1-5 each; one extra call per answer).
+//                      The judge can share the answering model's blind spots:
+//                      read its notes, and compare judged runs only with
+//                      judged runs.
 //
 // BACKEND_URL (environment or .env) overrides http://127.0.0.1:8787. A full
 // run is 200 x 6 calls: use the default sample for everyday changes. Full
@@ -27,6 +32,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ai_interview/backend/device_auth.dart';
+import 'package:ai_interview/eval/answer_judge.dart';
 import 'package:ai_interview/eval/answer_scorer.dart';
 import 'package:ai_interview/llm/backend_llm_client.dart';
 import 'package:ai_interview/llm/context_budget.dart';
@@ -113,6 +119,8 @@ const rateKeys = [
   'noInventedNumbers',
   'noBuzzwords',
   'directOpening',
+  'judgedRelevant',
+  'judgedNatural',
 ];
 
 /// Rates (0-100) that fell by more than [tolerance] points against [baseline].
@@ -126,7 +134,9 @@ List<String> regressions(
   final b = baseline['rates']! as Map<String, Object?>;
   return [
     for (final k in keys)
-      if (b[k] != null && (b[k]! as num) - (a[k]! as num) > tolerance)
+      if (b[k] != null &&
+          a[k] != null &&
+          (b[k]! as num) - (a[k]! as num) > tolerance)
         '$k fell from ${b[k]} to ${a[k]}',
   ];
 }
@@ -142,6 +152,7 @@ Future<void> main(List<String> args) async {
   final wantedCategories = opts['category']?.toSet();
   final tolerance = double.tryParse(one('tolerance') ?? '') ?? 5;
   final outPath = one('out') ?? 'build/eval/summary.json';
+  final judge = opts.containsKey('judge');
 
   final people = [
     for (final c in evalCandidates)
@@ -182,6 +193,9 @@ Future<void> main(List<String> args) async {
   var clean = 0;
   var direct = 0;
   var rewrites = 0;
+  var judged = 0;
+  var relevant = 0;
+  var natural = 0;
   for (final c in people) {
     final context = const ContextBudget().apply(
       documents: [
@@ -251,6 +265,28 @@ Future<void> main(List<String> args) async {
           'buzzwords: ${s.bannedPhrases.join(', ')}',
         if (!s.directOpening) 'filler opening',
       ];
+      if (judge) {
+        final verdict = AnswerJudgement.parse(
+          await ask(
+            llm,
+            const AnswerJudge().request(question: q, answer: answer),
+          ),
+        );
+        if (verdict != null) {
+          judged++;
+          if (verdict.relevant) relevant++;
+          if (verdict.soundsNatural) natural++;
+          if (!verdict.relevant) {
+            flags.add('judge: off the question (${verdict.relevance}/5)');
+          }
+          if (!verdict.soundsNatural) {
+            flags.add('judge: not natural (${verdict.natural}/5)');
+          }
+          if (verdict.note.isNotEmpty && verdict.note.toLowerCase() != 'none') {
+            flags.add('judge note: ${verdict.note}');
+          }
+        }
+      }
       final tag = cv ? '' : ' [off-CV]';
       final via = model.isEmpty ? '' : ' (via $model)';
       final fixed = rewrote ? ' (rewritten)' : '';
@@ -276,7 +312,9 @@ Future<void> main(List<String> args) async {
       'within limit ${pct(withinLimit)} · names CV ${pct(namesCv, cvQuestions)}'
       ' (of CV questions) · no invented numbers ${pct(grounded)} · '
       'no buzzwords ${pct(clean)} · direct opening ${pct(direct)}\n'
-      '$rewrites of $n answers needed the figure-check rewrite';
+      '$rewrites of $n answers needed the figure-check rewrite'
+      '${judge && judged > 0 ? '\njudge: relevant ${pct(relevant, judged)} · natural '
+                '${pct(natural, judged)} (of $judged judged)' : ''}';
   print(summary);
   print('\nAverage by category:');
   for (final e in byCategory.entries) {
@@ -298,6 +336,10 @@ Future<void> main(List<String> args) async {
       'noInventedNumbers': pctNum(grounded).roundToDouble(),
       'noBuzzwords': pctNum(clean).roundToDouble(),
       'directOpening': pctNum(direct).roundToDouble(),
+      if (judge && judged > 0) ...{
+        'judgedRelevant': pctNum(relevant, judged).roundToDouble(),
+        'judgedNatural': pctNum(natural, judged).roundToDouble(),
+      },
     },
     'byCategory': {
       for (final e in byCategory.entries)

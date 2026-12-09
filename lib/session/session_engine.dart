@@ -11,7 +11,9 @@ import 'package:ai_interview/llm/llm_client.dart';
 import 'package:ai_interview/llm/prompt_builder.dart';
 import 'package:ai_interview/llm/question_type.dart';
 import 'package:ai_interview/session/answer_capture.dart';
+import 'package:ai_interview/session/feedback_review.dart';
 import 'package:ai_interview/session/listening_pipeline.dart';
+import 'package:ai_interview/session/llm_runner.dart';
 import 'package:ai_interview/session/practice_meter.dart';
 import 'package:ai_interview/session/question_fallback.dart';
 import 'package:ai_interview/session/session_config.dart';
@@ -51,6 +53,7 @@ class SessionEngine implements SessionActions {
         _state.copyWith(notice: 'The main AI was busy; the backup answered.'),
       ),
     );
+    _runner = LlmRunner(_llm);
     _turns = TurnAssigner(answerEndSilence: config.answerEndSilence);
   }
 
@@ -72,6 +75,7 @@ class SessionEngine implements SessionActions {
   Future<void>? _meterReady;
 
   late final LlmClient _llm;
+  late final LlmRunner _runner;
   late final TurnAssigner _turns;
   SessionViewState _state;
   SessionViewState get state => _state;
@@ -81,7 +85,6 @@ class SessionEngine implements SessionActions {
   PromptBuilder? _prompts;
   ListeningPipeline? _pipeline;
   StreamSubscription<PipelineEvent>? _pipelineSub;
-  StreamSubscription<String>? _llmSub;
   int? _questionId;
   final _answer = AnswerCapture();
   final _typedClock = Stopwatch();
@@ -974,80 +977,54 @@ class SessionEngine implements SessionActions {
     required Future<void> Function() retry,
   }) async {
     await _meterReady;
-    await _cancelLlm();
+    await _runner.cancel();
     final calls = _state.llmCalls + 1;
     _set(_state.copyWith(llmCalls: calls));
     await db.setSessionLlmCalls(_sessionId!, calls);
-    final done = Completer<bool?>();
-    _llmDone = done;
-    _llmSub = _llm
-        .stream(request)
-        .listen(
-          onDelta,
-          onError: (Object e) {
-            if (e is LlmException && e.kind == LlmErrorKind.paywall) {
-              // The backend says today's free time is gone.
-              _meter?.markExhausted();
-              _set(_state.copyWith(paywall: true, freeSecondsLeft: 0));
-            }
-            _track(Events.llmError, {
-              'kind': e is LlmException ? e.kind.name : 'unknown',
-            });
-            _retryLlm = retry;
-            _set(
-              _state.copyWith(
-                error: e is LlmException ? e.userMessage : 'LLM error: $e',
-                canRetryLlm: true,
-              ),
-            );
-            if (!done.isCompleted) done.complete(false);
-          },
-          onDone: () {
-            if (!done.isCompleted) done.complete(true);
-          },
-          cancelOnError: true,
+    return _runner.run(
+      request,
+      onDelta,
+      onError: (e) {
+        if (e is LlmException && e.kind == LlmErrorKind.paywall) {
+          // The backend says today's free time is gone.
+          _meter?.markExhausted();
+          _set(_state.copyWith(paywall: true, freeSecondsLeft: 0));
+        }
+        _track(Events.llmError, {
+          'kind': e is LlmException ? e.kind.name : 'unknown',
+        });
+        _retryLlm = retry;
+        _set(
+          _state.copyWith(
+            error: e is LlmException ? e.userMessage : 'LLM error: $e',
+            canRetryLlm: true,
+          ),
         );
-    final result = await done.future;
-    return result;
+      },
+    );
   }
 
-  Future<void> _cancelLlm() async {
-    final done = _llmDone;
-    _llmDone = null;
-    if (done != null && !done.isCompleted) done.complete(null);
-    await _llmSub?.cancel();
-    _llmSub = null;
-  }
-
-  Completer<bool?>? _llmDone;
+  Future<void> _cancelLlm() => _runner.cancel();
 
   /// Keeps the coach's scores with this attempt, and flags a rewrite that
   /// states figures the user's own materials do not (grounded mode only).
   void _readFeedback(CoachFeedback feedback, String question, String answer) {
-    final attempts = [..._state.attempts];
-    if (attempts.isNotEmpty && attempts.last.attemptNo == _state.attemptNo) {
-      attempts[attempts.length - 1] = attempts.last.scored(feedback.overall, {
-        for (final e in feedback.dimensions.entries) e.key: e.value.score,
-      });
-    }
-    final rewrite = feedback.rewrite;
-    final unsupported = config.cvOnly && rewrite != null
-        ? Grounding.unsupported(
-            rewrite,
-            known: '$_materials\n$question\n$answer',
-          )
-        : const <String>[];
+    final review = FeedbackReview.read(
+      feedback,
+      attempts: _state.attempts,
+      attemptNo: _state.attemptNo,
+      grounded: config.cvOnly,
+      materials: _materials,
+      question: question,
+      answer: answer,
+    );
     _set(
       _state.copyWith(
-        attempts: attempts,
-        feedbackWarnings: [for (final u in unsupported) _unsupportedWarning(u)],
+        attempts: review.attempts,
+        feedbackWarnings: review.warnings,
       ),
     );
   }
-
-  static String _unsupportedWarning(String figure) =>
-      '"$figure" in the suggested rewrite is not in your CV or your answer. '
-      'Only say it if it is true.';
 
   /// Analytics must never break a session.
   void _track(String name, Map<String, Object> parameters) {

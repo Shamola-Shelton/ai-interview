@@ -76,5 +76,14 @@ void main() {
       expect(bad, hasLength(1));
       expect(bad.single, contains('withinLimit'));
     });
+
+    test('judge rates count only when both runs were judged', () {
+      final judged = summary(95, 80);
+      (judged['rates']! as Map<String, Object?>)['judgedRelevant'] = 90.0;
+      final dropped = summary(95, 80);
+      (dropped['rates']! as Map<String, Object?>)['judgedRelevant'] = 70.0;
+      expect(regressions(summary(95, 80), judged, 5), isEmpty);
+      expect(regressions(dropped, judged, 5).single, contains('judged'));
+    });
   });
 }

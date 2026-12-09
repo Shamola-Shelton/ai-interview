@@ -11,10 +11,11 @@ Decisions
 ## 1. Foundations (weeks 1-2)
 - [x] Grounded by default; "Answer source" toggle on the setup screen for both modes.
 - [x] 200-question eval set across roles and CV quality, with a baseline comparison that fails on regressions (`tool/eval/dataset.dart`, `tool/eval_answers.dart`).
-- [ ] First real baseline run against the live backend, and an LLM-judge pass for relevance and naturalness.
+- [x] LLM-judge pass for relevance and naturalness: `dart run tool/eval_answers.dart --judge` (rubric and parser in `lib/eval/answer_judge.dart`; `judgedRelevant` and `judgedNatural` join the regression gate when both runs were judged).
+- [ ] First real baseline run against the live backend (needs the deployed backend: run it with and without `--judge` and keep both summaries as baselines).
 - [x] Split `live_session_screen.dart`: 1,796 to 339 lines, widgets in `lib/features/live_session/widgets/`.
 - [x] `session_engine.dart`: config, answer capture and pure helpers extracted (956 to 876 lines), with tests.
-- [ ] `session_engine.dart`: the LLM runner and the model-answer / feedback steps still share state with the engine; split them by phase once there is a regression test per phase.
+- [x] `session_engine.dart` split by phase where it pays: the LLM runner (one request at a time, cancel-safe) is `lib/session/llm_runner.dart` and reading the coach's feedback (scores, grounding warnings) is `lib/session/feedback_review.dart`, each with its own tests (`test/unit/session_phases_test.dart`). Listening, questions, model answer and answering stay in the engine, covered by `session_engine_test.dart`, because they share the live pipeline's state.
 - [x] Funnel analytics: every step has an event (see `docs/analytics-funnel.md`); names live in `lib/telemetry/events.dart` and are tested. Week-4 return comes from Firebase's retention report.
 - [ ] Build the funnel and the dashboards in the Firebase console once a release build is live (cannot be done from the repo).
 
