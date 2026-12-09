@@ -37,7 +37,8 @@ Decisions
 - [ ] Measure precision and recall on real interview audio (needs recordings; run them through Settings > Test transcription).
 - [x] Turn-taking: adjustable silence (setup screen), visible "I'm done", and a notice when an answer repeats the question or has interviewer-only phrases (a recording still playing).
 - [x] "Edit what I said" after feedback fixes misheard words and coaches the same attempt again (`answer_corrected` event). Answers under 5 words are not sent for feedback automatically: Retry question or ask for feedback anyway.
-- [ ] Backend alerts on provider failure rates; cost per active user.
+- [x] Backend metrics per AI request (model, outcome, fallback position, sizes, latency) in Analytics Engine, with queries for failure rate, fallback rate, latency and cost per active install (`docs/backend-monitoring.md`).
+- [ ] Set up the alert rules (Grafana or an hourly cron) once deployed; needs a Cloudflare API token.
 
 ## 5. Revenue (weeks 5-7, paywall kept)
 - [ ] Annual and 30-day sprint plans, optional trial, alongside monthly.

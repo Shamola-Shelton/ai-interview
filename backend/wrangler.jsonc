@@ -11,6 +11,9 @@
       { "name": "TOKEN_OWNER", "class_name": "TokenOwner" }
     ]
   },
+  // One data point per AI request (labels and sizes only): failure and
+  // fallback rates, cost per active user. See docs/backend-monitoring.md.
+  "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "ai_interview_chat" }],
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Quota"] },
     { "tag": "v2", "new_sqlite_classes": ["Account", "TokenOwner"] }

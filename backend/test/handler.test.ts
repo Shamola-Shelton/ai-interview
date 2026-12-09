@@ -260,6 +260,49 @@ describe('chat', () => {
     expect(res.headers.get('X-Model')).toBe('gemini-3.5-flash-lite');
   });
 
+  it('records each request for monitoring, labels and sizes only', async () => {
+    const points: any[] = [];
+    const e = env({ METRICS: { writeDataPoint: (p) => points.push(p) } });
+    const ok = await chatRequest(e, fakeFetch([sse(delta('Hello '), delta('there.'), delta('', 'stop'))]).fn);
+    await ok.text();
+    expect(points).toHaveLength(1);
+    expect(points[0].indexes).toEqual([installId]);
+    expect(points[0].blobs).toEqual(['gemini-3.5-flash-lite', 'ok', 'fast']);
+    expect(points[0].doubles[0]).toBe(1);
+    expect(points[0].doubles[2]).toBe('Hello there.'.length);
+    expect(JSON.stringify(points)).not.toContain('Tell me about yourself');
+
+    const fallback = await chatRequest(
+      e,
+      fakeFetch([
+        new Response('{"error":{"message":"quota"}}', { status: 429 }),
+        sse(delta('From Groq.'), delta('', 'stop')),
+      ]).fn,
+    );
+    await fallback.text();
+    expect(points[1].blobs.slice(0, 2)).toEqual(['openai/gpt-oss-120b', 'ok']);
+    expect(points[1].doubles[0]).toBe(2);
+
+    const failed = await chatRequest(
+      e,
+      fakeFetch([new Response('{"error":{"message":"bad"}}', { status: 400 })]).fn,
+    );
+    expect(failed.status).toBe(400);
+    expect(points[2].blobs[1]).toBe('error:badRequest');
+  });
+
+  it('a broken metrics sink never breaks a request', async () => {
+    const e = env({
+      METRICS: {
+        writeDataPoint: () => {
+          throw new Error('down');
+        },
+      },
+    });
+    const res = await chatRequest(e, fakeFetch([sse(delta('Hi.'), delta('', 'stop'))]).fn);
+    expect(await res.text()).toContain('Hi.');
+  });
+
   it('validates the output cap', async () => {
     const res = await chatRequest(env(), fakeFetch([]).fn, { maxOutputTokens: 99999 });
     expect(res.status).toBe(400);

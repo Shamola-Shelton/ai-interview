@@ -10,6 +10,7 @@
 // in the X-Model header, and X-Fallback is "1" when it was not the first
 // choice. Prompt text is never logged.
 
+import { recordChat, type MetricsSink } from './metrics';
 import {
   attemptChain,
   buildBody,
@@ -79,6 +80,8 @@ export interface Env {
   MIN_BUILD_IOS?: string;
   /** Public address of this service, for the legal pages. */
   SUPPORT_EMAIL?: string;
+  /** Workers Analytics Engine dataset for per-request metrics (optional). */
+  METRICS?: MetricsSink;
   QUOTA: { idFromName(name: string): any; get(id: any): QuotaStub };
   ACCOUNT: { idFromName(name: string): any; get(id: any): AccountStub };
   TOKEN_OWNER: { idFromName(name: string): any; get(id: any): OwnerStub };
@@ -406,18 +409,37 @@ async function chat(request: Request, env: Env, deps: Deps): Promise<Response> {
     return fail(503, 'rateLimited', 'The service is at capacity today', global.retryAfterSeconds);
   }
 
+  const startedAt = deps.now();
+  const promptChars = input.system.length + input.user.length;
+  const record = (model: string, attempt: number, outcome: string, outputChars: number) =>
+    recordChat(env.METRICS, {
+      installId,
+      tier: input.tier,
+      model,
+      outcome,
+      attempt,
+      promptChars,
+      outputChars,
+      latencyMs: deps.now() - startedAt,
+    });
+
   let last: UpstreamError | undefined;
   for (let i = 0; i < attempts.length; i++) {
     const attempt = attempts[i];
     const res = await callUpstream(attempt, input, deps, 1);
     if (res instanceof Response && res.ok && res.body) {
-      return streamResponse(attempt, res, input, deps, i > 0);
+      return streamResponse(attempt, res, input, deps, i > 0, (outcome, chars) =>
+        record(attempt.model, i + 1, outcome, chars),
+      );
     }
     last =
       res instanceof Response
         ? classifyUpstream(res.status, await res.text().catch(() => ''), res.headers.get('Retry-After'))
         : res;
     console.log(`upstream ${attempt.model} failed: ${last.status} ${last.kind}`);
+    if (!last.tryNext || i === attempts.length - 1) {
+      record(attempt.model, i + 1, `error:${last.kind}`, 0);
+    }
     if (!last.tryNext) break;
   }
   return last?.kind === 'badRequest'
@@ -455,9 +477,12 @@ function streamResponse(
   input: ChatInput,
   deps: Deps,
   fallback: boolean,
+  onFinish: (outcome: string, outputChars: number) => void = () => {},
 ): Response {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
   const writer = writable.getWriter();
+  let outputChars = 0;
+  let outcome = 'stream_error';
   const pump = (async () => {
     try {
       let upstream = first;
@@ -472,6 +497,7 @@ function streamResponse(
           }
           if (delta.content) {
             emitted = true;
+            outputChars += delta.content.length;
             await writer.write(chunk(delta.content));
           }
           if (delta.finishReason === 'length') cut = true;
@@ -488,6 +514,7 @@ function streamResponse(
           await writer.write(errorEvent('The AI service had an error'));
           return;
         }
+        outcome = cut ? 'cut' : 'ok';
         await writer.write(chunk('', cut ? 'length' : 'stop'));
         await writer.write(doneEvent);
         return;
@@ -495,6 +522,7 @@ function streamResponse(
     } catch (e) {
       await writer.write(errorEvent('The connection to the AI service dropped')).catch(() => {});
     } finally {
+      onFinish(outcome, outputChars);
       await writer.close().catch(() => {});
     }
   })();
