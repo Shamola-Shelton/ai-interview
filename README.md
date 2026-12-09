@@ -11,12 +11,13 @@ study (Mode 2). Output is text on screen.
 > at onboarding, on the setup and live-session screens, and in the privacy
 > screen.
 
-Platform: **Android** first (minSdk 24). iOS is planned but not set up.
+Platform: **Android** first (minSdk 24). iOS builds through Codemagic
+(`docs/ios-codemagic-setup.md`).
 
 ## Quick start
 
 Requirements: Flutter 3.47+ (stable), Dart 3.13+, Android SDK with NDK and
-CMake (the whisper.cpp bindings compile native code).
+CMake (sherpa-onnx ships native libraries).
 
 ```sh
 flutter pub get
@@ -26,17 +27,30 @@ flutter test
 flutter run                   # on an arm64 Android phone
 ```
 
-1. Create a free key at <https://console.groq.com/keys> and paste it at
-   onboarding. The app checks it against Groq's `/models` endpoint (no chat
-   quota is used) and stores it in `flutter_secure_storage`.
+1. Run the backend (`backend/`, a Cloudflare Worker that holds the AI keys
+   and counts free practice time; see `backend/README.md`), locally with
+   `cd backend && npx wrangler dev` or deployed, and run the app with
+   `--dart-define=BACKEND_URL=...` (for example `http://10.0.2.2:8787` for a
+   local Worker from the Android emulator).
 2. Create a profile, import your CV (PDF, DOCX or TXT) or paste it, and check
-   the extracted text.
+   the extracted text. Or tap **Try one question now** at onboarding to
+   rehearse "Tell me about yourself" straight away.
 3. Add a job description.
 4. Practice setup → choose a mode → Start. The first voice session downloads
    the speech model (see below).
 
-No API key is bundled with the app. Without your own key it cannot call any
-LLM.
+No AI key is in the app. The app registers a random install ID with the
+backend and the backend calls the model provider.
+
+**Free and Premium.** Free users get a few minutes of practice a day (5 by
+default, counted only while a practice screen is open). Premium (monthly,
+yearly, or a 30-day interview sprint; Google Play or the App Store) removes
+the limit, and coaches and universities can hand out access codes
+(`docs/coach-university-channel.md`). See `docs/play-billing-setup.md`.
+
+**Grounded by default.** Model answers and rewrites use only facts from your
+CV and notes. The opt-in *creative examples* mode (on the practice setup
+screen) lets the AI invent plausible examples for practice.
 
 ## Modes
 
@@ -82,82 +96,64 @@ continues with typed questions and answers.
 | Stage | Implementation |
 |-------|----------------|
 | Capture | `record` package, 16 kHz mono PCM16, converted to float32 in memory |
-| VAD | Energy-based with adaptive noise floor (default) or Silero (ggml, via whisper.cpp) |
-| Transcription | whisper.cpp through `whisper_cpp_flutter_plus`, English models |
-| Question detection | Rules only (`lib/detection`), no LLM |
+| Speech detection | On-device voice activity detection with an adaptive noise floor (`lib/vad`) |
+| Transcription | sherpa-onnx streaming zipformer (English), words appear as they are spoken |
+| Question detection | Rules (`lib/detection`); a line the rules miss can be checked once by the LLM (Mode 1/2 fallback, text only) |
 
-Each stage sits behind an interface (`AudioSource`, `Vad`, `Transcriber`,
+Each stage sits behind an interface (`AudioSource`, `Vad`, `SpeechRecognizer`,
 `QuestionDetector`, `LlmClient`) and can be swapped.
 
-**Models** are downloaded on first use from Hugging Face and verified against
-pinned SHA-256 digests; a mismatch is never installed. Downloads resume if
-interrupted. Manage them in Settings.
+**Models** are downloaded on first use from Hugging Face at pinned revisions
+and verified against SHA-256 digests; a mismatch is never installed. Manage
+them in Settings.
 
 | Model | Size | Notes |
 |-------|------|-------|
-| `ggml-base.en` (default) | about 141 MB | more accurate |
-| `ggml-tiny.en` | about 74 MB | faster |
-| `ggml-silero-v6.2.0` (optional VAD) | under 1 MB | better at ignoring noise |
+| Fast (default, 20M zipformer) | about 44 MB | lowest latency |
+| Accurate (zipformer) | about 74 MB | better with accents and uncommon words |
 
 Model files are not committed to this repository.
-
-### Why `whisper_cpp_flutter_plus`
-
-Compared with `whisper_ggml` and a custom `dart:ffi` build:
-
-- It accepts **in-memory float32 PCM**, which is exactly what our VAD produces,
-  so audio never touches disk. `whisper_ggml` needs a temporary WAV per
-  utterance for batch transcription.
-- It ships a checksum-pinned model catalog and a resumable downloader, and a
-  Silero VAD.
-- Risk: single maintainer and low adoption (about 2k downloads/month at the
-  time of writing; MIT; last release October 2026). That is why it is only used
-  behind the `Transcriber` interface. `whisper_ggml` (more widely used, newer
-  whisper.cpp) is the fallback. The package ships **arm64-v8a and armeabi-v7a
-  only**, so on an x86 emulator the app falls back to typed practice.
 
 ## Privacy
 
 | What | Where it goes |
 |------|---------------|
 | Microphone audio | Processed in memory on the phone, then discarded. Never uploaded. **Never written to disk** (there is no audio column in the database, and a test asserts it). |
-| Speech engine | whisper.cpp, on-device. No cloud speech or transcription service is used. |
+| Speech engine | sherpa-onnx, on-device. No cloud speech or transcription service is used. |
 | Documents, job descriptions, transcripts, answers, feedback | Text in a local SQLite database (drift). |
 | Text sent to the LLM | Your name and target role, CV/notes (or the most relevant excerpts if long), the job description, each question, and your transcribed answer when you ask for feedback. Text only, over HTTPS. |
-| API key | Secure storage (Android Keystore backed). |
+| Install ID | A random ID in secure storage (Android Keystore backed), used for the daily free time. No account, name or email. |
 
-**LLM provider (Groq).** Groq states that it does not retain inference
-inputs/outputs by default, may keep logs for up to 30 days for abuse
-monitoring, and offers an opt-out in its Data Controls. Source:
-<https://console.groq.com/docs/your-data> (checked 2026-11-11). We chose Groq
-over Gemini's free tier because Gemini's free tier may use inputs to improve
-Google's products, and your CV is included in every prompt.
+**AI providers.** The backend sends prompts to Google Gemini, with Groq as a
+backup. It does not store or log prompt text; it logs only counts, the model
+used and timings (`docs/backend-monitoring.md`). Use a **paid (billing
+enabled) Gemini API key** for the backend: under Google's terms, prompts sent
+on the unpaid tier may be used to improve Google's products, and your CV is in
+every prompt. Check both providers' current data terms before release.
 
 **Deleting data.** Delete one session from History, a profile and all its data
 from the profile screen (one action, enforced by cascading foreign keys and
-tested), or everything including the API key from Settings → Delete all data.
+tested), or everything from Settings → Delete all data.
 
 The same disclosure is in the app (Settings → Privacy details).
 
-## LLM usage and free-tier limits
+## AI usage
 
-- Default model `openai/gpt-oss-120b`, falling back once to
-  `openai/gpt-oss-20b` on a rate limit (its own limit bucket).
-- Groq's free tier at the time of writing: about 30 requests/minute, 1,000
-  requests/day, 8,000 tokens/minute, 200,000 tokens/day per model. Check
-  <https://console.groq.com/docs/rate-limits> for your current limits.
-- Mode 1 uses 1 LLM call per answer; Mode 2 uses 1 per question, plus 1 for each refinement. The live
-  screen shows `Q used/cap · LLM calls`, and a per-session question cap
-  (default 10, up to 30) is enforced.
-- **Cached prefix.** CV, job description and rules go in a system message that
-  is byte-identical for the whole session, so Groq's automatic prompt caching
-  can reuse it (cached tokens do not count toward rate limits).
+- Mode 1 uses 1 LLM call per answer (the coach uses the stronger "quality"
+  model tier); Mode 2 uses 1 per question, plus 1 for each refinement. A
+  per-session question cap (default 10, up to 30) is enforced.
+- **Cached prefix.** CV, job description and rules go in a prefix that is
+  byte-identical for the whole session, so providers' prompt caching can
+  reuse it.
 - **Context budget** (about 3,000 tokens): if documents are too long, sections
   are ranked by keyword overlap with the job description (the CV header is
-  always kept) and the rest are dropped. Selection depends only on the job
-  description, so the prefix stays stable. Embeddings are left for later.
-- Output is capped per request, and reasoning output is disabled
-  (`include_reasoning: false`).
+  always kept) and the rest are dropped.
+- **Question types.** Each question is classified (small talk, introduction,
+  setback, growth, fit, behavioural, technical, direct) and the prompts adapt
+  the strategy and length to it.
+- **Languages.** Answers and coaching can be in Spanish, Portuguese, French or
+  Hindi (Settings → Practice language); speech recognition is English only, so
+  other languages are typed.
 
 ## Architecture
 
@@ -181,33 +177,24 @@ AudioSource → UtteranceSegmenter(Vad) → Transcriber → TurnAssigner → Que
   out of scope for now.)
 - Question detection is rule-based and will miss unusual phrasing; use "Treat
   as question" or the per-line help button.
-- English only (`.en` models).
-- The energy VAD cannot tell speech from other loud sounds; try Silero in
-  noisy rooms.
-- Whisper can hallucinate on noise; common stock phrases are filtered, but not
-  all.
-- Each question must be answered by voice or typing; there is no
-  multi-question queue.
+- Speech recognition is English only; other practice languages are typed.
+- Speech detection is energy-based and can mistake other loud sounds for
+  speech; practise in a quiet room.
+- Answers shorter than five words are not coached automatically; edit the
+  transcript ("Edit answer") if recognition cut it short.
 - Scanned (image-only) PDFs have no extractable text; paste the text instead.
-- Not set up or tested on iOS.
+- iOS builds are set up (`docs/ios-codemagic-setup.md`) but less tested than
+  Android.
 
 ## Tests
 
-`flutter test` runs 160+ tests with no network, microphone or model files:
+`flutter test` runs 520+ tests with no network, microphone or model files
+(unit tests in `test/unit/`, widget, accessibility and small-screen tests in
+`test/widget/`). The LLM and the backend are always faked
+(`test/support/`). The backend has its own tests: `cd backend && npx vitest run`.
 
-- `test/unit/`: question detector, prompt builder, context budget, turn
-  assignment, VAD segmentation, SSE parsing, the HTTP client (mocked), text
-  extraction, speech metrics, database cascades, and the session engine
-  end-to-end (synthetic audio → VAD → scripted transcriber → detector →
-  mocked LLM → feedback → database).
-- `test/widget/`: live session screen in every phase, onboarding, privacy.
-- The LLM is always mocked (`test/support/fakes.dart`), so no API calls run in
-  CI.
-- `test/fixtures/audio/`: real WAV fixtures for whisper tests would go here;
-  see `SOURCES.md` for the provenance and license requirements. **None are
-  committed yet**: transcription accuracy has not been tested against real
-  speech in CI. Use Settings → "Test transcription with a WAV file" to run any
-  16-bit PCM WAV through the real VAD + whisper + detector path on a device.
+Use Settings → "Test transcription" to run a WAV file through the real
+speech path on a device.
 
 ## Answer evaluation set
 
@@ -233,6 +220,9 @@ inside the candidate's facts, and whether strong answers score at least 2
 points above weak ones. It takes the same `--baseline` and `--tolerance`
 options.
 
+Add `--judge` to `eval_answers.dart` to have a model rate every answer for
+relevance and naturalness (1-5 each) as well.
+
 Run both before changing a prompt or switching models. Save a summary as a
 baseline, then compare: `--out=build/eval/baseline.json` first, and later
 `--baseline=build/eval/baseline.json` exits with code 1 if any rate drops by
@@ -245,12 +235,19 @@ more than `--tolerance` points (default 5). The dataset itself is checked by
 lib/
   app/            router, theme
   audio/          capture, WAV/PCM utils, turn chime
-  vad/            energy + Silero VAD, utterance segmenter
-  transcription/  whisper adapter, model store, transcript cleaner
+  vad/            voice activity detection, utterance segmenter
+  transcription/  sherpa-onnx recognizer, model store, transcript formatter
   detection/      rule-based question detector
-  session/        pipeline, turn assignment, session engine, metrics
-  llm/            client, SSE parser, prompt builder, context budget
+  session/        pipeline, turn assignment, session engine, LLM runner
+  llm/            backend client, prompt builder, question types, languages
+  billing/        store purchases, entitlement, practice-time meter
+  progress/       practice score, streak, weakest skill
+  questions/      role question packs
+  eval/           answer and feedback scorers, LLM judge (used by tool/)
   documents/      PDF / DOCX / TXT text extraction
-  storage/        drift database, settings, secure key store
+  storage/        drift database, settings, secure storage
+  telemetry/      anonymous events (labels and counts only)
   features/       screens (UI only)
+backend/          Cloudflare Worker: auth, AI proxy, free time, purchases
+docs/             plan, billing, monitoring, analytics, channel guides
 ```

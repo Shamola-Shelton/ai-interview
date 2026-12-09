@@ -40,7 +40,7 @@ class PrivacyScreen extends StatelessWidget {
                 const Text(
                   "Text only, over HTTPS, to the app's AI service, which "
                   'passes it to a hosted AI model provider (currently '
-                  'Groq):\n'
+                  'Google Gemini, with Groq as a backup):\n'
                   '• your name and target role\n'
                   '• your CV and notes, or the excerpts most relevant to the '
                   'job description if they are long\n'
@@ -54,9 +54,9 @@ class PrivacyScreen extends StatelessWidget {
                   'back. It does not store or log what you send. It knows '
                   'this install only by a random ID, used to apply a fair '
                   'daily limit; no account, name or email is needed. '
-                  'The model provider does not retain inference data by '
-                  'default, but may keep logs for up to 30 days for abuse '
-                  'monitoring.',
+                  'The service uses the providers\' paid APIs, whose terms '
+                  'do not let them use your text to improve their models; '
+                  'they may keep it for a limited time to detect abuse.',
                 ),
                 h('Crash reports and statistics'),
                 const Text(
