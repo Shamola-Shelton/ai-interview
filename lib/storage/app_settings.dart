@@ -1,3 +1,4 @@
+import 'package:ai_interview/llm/practice_language.dart';
 import 'package:ai_interview/session/session_state.dart';
 
 /// User-tunable settings, persisted as text in the settings table.
@@ -19,6 +20,7 @@ class AppSettings {
     this.textScale = 1,
     this.themeMode = 'system',
     this.highContrast = false,
+    this.language = PracticeLanguage.english,
   });
 
   factory fromMap(Map<String, String> m) {
@@ -47,6 +49,7 @@ class AppSettings {
           ? m['themeMode']!
           : 'system',
       highContrast: m['highContrast'] == 'true',
+      language: PracticeLanguage.fromCode(m['language']),
       textScale: _clampScale(double.tryParse(m['textScale'] ?? '')),
     );
   }
@@ -105,6 +108,9 @@ class AppSettings {
   /// Stronger colours and outlines, also used when the system asks for it.
   final bool highContrast;
 
+  /// Language of model answers and coaching.
+  final PracticeLanguage language;
+
   Map<String, String> toMap() => {
     'settingsVersion': '$settingsVersion',
     'rehearsalAcknowledged': '$rehearsalAcknowledged',
@@ -122,6 +128,7 @@ class AppSettings {
     'textScale': '$textScale',
     'themeMode': themeMode,
     'highContrast': '$highContrast',
+    'language': language.code,
     'interviewDate': interviewDate == null
         ? ''
         : interviewDate!.toIso8601String().substring(0, 10),
@@ -146,6 +153,7 @@ class AppSettings {
     double? textScale,
     String? themeMode,
     bool? highContrast,
+    PracticeLanguage? language,
   }) => AppSettings(
     rehearsalAcknowledged: rehearsalAcknowledged ?? this.rehearsalAcknowledged,
     activeProfileId: clearActiveProfile
@@ -167,5 +175,6 @@ class AppSettings {
     textScale: textScale ?? this.textScale,
     themeMode: themeMode ?? this.themeMode,
     highContrast: highContrast ?? this.highContrast,
+    language: language ?? this.language,
   );
 }

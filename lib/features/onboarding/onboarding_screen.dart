@@ -120,6 +120,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         silenceWindow: Duration(milliseconds: settings.silenceWindowMs),
         answerEndSilence: Duration(milliseconds: settings.answerEndSilenceMs),
         firstQuestion: OnboardingScreen.firstQuestion,
+        language: settings.language,
       ),
     );
   }

@@ -107,6 +107,7 @@ class _ModeLaunchpadViewState extends ConsumerState<ModeLaunchpadView> {
         buildStoryBank: true,
         silenceWindow: Duration(milliseconds: silenceMs.round()),
         answerEndSilence: Duration(milliseconds: answerEndMs.round()),
+        language: s.language,
       ),
     );
   }

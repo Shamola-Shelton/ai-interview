@@ -120,6 +120,7 @@ class SessionEngine implements SessionActions {
       customInstructions: config.customInstructions,
       fullDocuments: sources,
       cvOnly: config.cvOnly,
+      language: config.language,
     );
     _sessionId = await db.createSession(
       profileId: config.profileId,
@@ -128,7 +129,16 @@ class SessionEngine implements SessionActions {
       input: config.input.name,
       questionCap: config.questionCap,
     );
-    if (sources.isEmpty) {
+    if (config.input == InputKind.mic && !config.language.speechSupported) {
+      _set(
+        _state.copyWith(
+          notice:
+              'Speech recognition understands English only for now. To '
+              'practise in ${config.language.englishName}, type the questions '
+              'and your answers.',
+        ),
+      );
+    } else if (sources.isEmpty) {
       _set(
         _state.copyWith(
           notice:

@@ -43,6 +43,7 @@ class PractiseAgainCard extends ConsumerWidget {
         silenceWindow: Duration(milliseconds: settings.silenceWindowMs),
         answerEndSilence: Duration(milliseconds: settings.answerEndSilenceMs),
         firstQuestion: question,
+        language: settings.language,
       ),
       source: 'practise_again',
     );

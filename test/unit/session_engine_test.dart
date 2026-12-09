@@ -1,6 +1,7 @@
 import 'package:ai_interview/billing/usage_client.dart';
 import 'package:ai_interview/llm/coach_feedback.dart';
 import 'package:ai_interview/llm/llm_client.dart';
+import 'package:ai_interview/llm/practice_language.dart';
 import 'package:ai_interview/session/listening_pipeline.dart';
 import 'package:ai_interview/session/session_engine.dart';
 import 'package:ai_interview/session/session_state.dart';
@@ -100,6 +101,28 @@ void main() {
       expect(req.cachedPrefix, contains('Led a migration to Postgres'));
       expect(req.cachedPrefix, contains('Senior backend engineer'));
       expect(req.maxOutputTokens, greaterThan(0));
+    });
+
+    test('another language reaches the prompt; speech is English only', () async {
+      engine = SessionEngine(
+        config: SessionConfig(
+          profileId: profileId,
+          jobId: jobId,
+          mode: PracticeMode.coach,
+          input: InputKind.mic,
+          questionCap: 5,
+          language: PracticeLanguage.french,
+        ),
+        db: db,
+        llmFactory: (_) => llm,
+        onChange: states.add,
+      );
+      await engine.start();
+      expect(engine.state.notice, contains('English only'));
+      expect(engine.state.notice, contains('French'));
+      await engine.submitTypedQuestion('Why us?');
+      await engine.submitTypedAnswer('Parce que la mission me plait beaucoup.');
+      expect(llm.requests.single.cachedPrefix, contains('in French'));
     });
 
     test('a session can start on a question to practise again', () async {

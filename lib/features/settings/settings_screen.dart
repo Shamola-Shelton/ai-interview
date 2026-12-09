@@ -5,6 +5,7 @@ import 'package:ai_interview/billing/billing_providers.dart';
 import 'package:ai_interview/billing/store_info.dart';
 import 'package:ai_interview/features/common/widgets.dart';
 import 'package:ai_interview/features/paywall/paywall_screen.dart';
+import 'package:ai_interview/llm/practice_language.dart';
 import 'package:ai_interview/session/session_providers.dart';
 import 'package:ai_interview/session/session_state.dart';
 import 'package:ai_interview/storage/providers.dart';
@@ -72,7 +73,30 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-              const SectionHeader('Appearance'),
+              const SectionHeader('Practice language'),
+              ListTile(
+                key: const Key('practiceLanguage'),
+                leading: const Icon(Icons.translate),
+                title: const Text('Answers and coaching in'),
+                subtitle: Text(
+                  s.language.speechSupported
+                      ? s.language.nativeName
+                      : '${s.language.nativeName}. Speech recognition is '
+                            'English only, so type your questions and answers.',
+                ),
+                trailing: DropdownButton<PracticeLanguage>(
+                  key: const Key('practiceLanguageDropdown'),
+                  value: s.language,
+                  underline: const SizedBox.shrink(),
+                  items: [
+                    for (final l in PracticeLanguage.values)
+                      DropdownMenuItem(value: l, child: Text(l.nativeName)),
+                  ],
+                  onChanged: (l) =>
+                      notifier.edit((x) => x.copyWith(language: l)),
+                ),
+              ),
+                            const SectionHeader('Appearance'),
               ListTile(
                 title: const Text('Text size'),
                 subtitle: Padding(

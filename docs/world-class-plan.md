@@ -45,4 +45,6 @@ Decisions
 - [ ] Console work only you can do: create the products and the optional trial offer (`docs/play-billing-setup.md`), create the release keystore and upload, App Store setup (`docs/ios-codemagic-setup.md`). The code for all three is in place.
 
 ## 6. Reach (week 8+)
-- [ ] Languages (Spanish, Portuguese, French, Hindi), role packs, share cards, coach and university channel.
+- [x] Languages: answers and coaching in Spanish, Portuguese, French or Hindi (Settings > Practice language). Speech recognition stays English-only, so those are typed; the session says so.
+- [ ] Multilingual speech recognition (needs non-English on-device models, tested on real audio).
+- [ ] Role packs, share cards, coach and university channel.

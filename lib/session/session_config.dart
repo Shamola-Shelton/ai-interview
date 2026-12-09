@@ -1,4 +1,5 @@
 import 'package:ai_interview/llm/llm_client.dart';
+import 'package:ai_interview/llm/practice_language.dart';
 import 'package:ai_interview/session/listening_pipeline.dart';
 import 'package:ai_interview/session/session_state.dart';
 
@@ -18,6 +19,7 @@ class SessionConfig {
     this.answerEndSilence = const Duration(seconds: 3),
     this.firstQuestion,
     this.questionFallback = true,
+    this.language = PracticeLanguage.english,
   });
 
   final int profileId;
@@ -52,6 +54,9 @@ class SessionConfig {
   /// Ask the LLM about interviewer lines the keyword rules did not
   /// recognise as a question (mic input only).
   final bool questionFallback;
+
+  /// Language of model answers and coaching.
+  final PracticeLanguage language;
 }
 
 typedef PipelineFactory = Future<ListeningPipeline> Function(

@@ -2,6 +2,7 @@
 // ignore_for_file: no_adjacent_strings_in_list
 import 'package:ai_interview/llm/context_budget.dart';
 import 'package:ai_interview/llm/llm_client.dart';
+import 'package:ai_interview/llm/practice_language.dart';
 import 'package:ai_interview/llm/question_type.dart';
 import 'package:ai_interview/session/session_state.dart';
 import 'package:ai_interview/session/speech_metrics.dart';
@@ -19,6 +20,7 @@ class PromptBuilder {
     this.customInstructions = '',
     this.fullDocuments = const [],
     this.cvOnly = false,
+    PracticeLanguage language = PracticeLanguage.english,
   }) : _context = context,
        cachedPrefix = buildPrefix(
          candidateName: candidateName,
@@ -26,6 +28,7 @@ class PromptBuilder {
          context: context,
          customInstructions: customInstructions,
          cvOnly: cvOnly,
+         language: language,
        );
 
   final String cachedPrefix;
@@ -123,6 +126,7 @@ class PromptBuilder {
     required BudgetedContext context,
     String customInstructions = '',
     bool cvOnly = false,
+    PracticeLanguage language = PracticeLanguage.english,
   }) {
     final groundingRules = cvOnly ? _strictRules : _creativeRules;
     final b = StringBuffer()
@@ -224,6 +228,11 @@ class PromptBuilder {
         ..writeln()
         ..writeln('USER GENERAL RULES (HIGH PRIORITY — ALWAYS FOLLOW)')
         ..writeln(rules);
+    }
+    if (language.promptRule.isNotEmpty) {
+      b
+        ..writeln()
+        ..writeln(language.promptRule);
     }
     b
       ..writeln()
