@@ -416,6 +416,9 @@ abstract interface class SessionActions {
   void setResponseStyle(ResponseStyle style);
   Future<void> finishAnswer();
   Future<void> submitTypedAnswer(String text);
+
+  /// Replaces the transcript of the answer just coached and coaches it again.
+  Future<void> correctAnswer(String text);
   Future<void> retry();
   Future<void> retryLlm();
   Future<void> nextQuestion();

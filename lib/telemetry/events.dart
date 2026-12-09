@@ -47,6 +47,10 @@ abstract final class Events {
   /// the rules miss.
   static const questionCheck = 'question_check';
 
+  /// The user fixed the transcript of an answer and had it coached again.
+  /// Parameters: mode. A high rate means speech recognition needs work.
+  static const answerCorrected = 'answer_corrected';
+
   static const all = [
     onboardingDone,
     cvAdded,
@@ -60,6 +64,7 @@ abstract final class Events {
     llmError,
     guideHidden,
     questionCheck,
+    answerCorrected,
   ];
 
   /// Names Firebase reserves: logging one is refused (this is how

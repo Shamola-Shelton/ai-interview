@@ -108,8 +108,45 @@ void main() {
       await engine.start();
       expect(engine.state.phase, SessionPhase.userTurn);
       expect(engine.state.question, 'Why us?');
-      await engine.submitTypedAnswer('Because of the mission.');
+      await engine.submitTypedAnswer('Because of the mission and team.');
       expect(engine.state.phase, SessionPhase.review);
+    });
+
+    test('a very short answer is not coached unless asked', () async {
+      make(PracticeMode.coach);
+      await engine.start();
+      await engine.submitTypedQuestion('Why us?');
+      await engine.submitTypedAnswer('Mission.');
+      expect(engine.state.phase, SessionPhase.review);
+      expect(engine.state.error, contains('only 1 word'));
+      expect(llm.requests, isEmpty);
+      llm.respond('Score: 2/10 Too short.');
+      await engine.retryLlm();
+      expect(llm.requests, hasLength(1));
+      expect(engine.state.output, contains('2/10'));
+    });
+
+    test('a corrected transcript is saved and coached again', () async {
+      llm
+        ..respond('Score: 4/10 Unclear.')
+        ..respond('Score: 7/10 Clear.');
+      make(PracticeMode.coach);
+      await engine.start();
+      await engine.submitTypedQuestion('Why us?');
+      await engine.submitTypedAnswer('I like the Mitchell and the team here.');
+      await engine.correctAnswer('I like the mission and the team here.');
+      expect(llm.requests, hasLength(2));
+      expect(llm.requests.last.userTurn, contains('the mission and the team'));
+      expect(llm.requests.last.userTurn, isNot(contains('previous attempt')));
+      expect(engine.state.attempts, hasLength(1));
+      expect(engine.state.attempts.single.score, 7);
+      final q = (await db.watchQuestions(engine.sessionId!).first).single;
+      final saved = (await db.watchAttempts(q.id).first).single;
+      expect(saved.transcript, 'I like the mission and the team here.');
+      expect(saved.feedback, contains('7/10'));
+      // The same text again changes nothing.
+      await engine.correctAnswer('I like the mission and the team here.');
+      expect(llm.requests, hasLength(2));
     });
 
     test('attempt, answer and feedback are stored (text only)', () async {
@@ -117,14 +154,14 @@ void main() {
       make(PracticeMode.coach);
       await engine.start();
       await engine.submitTypedQuestion('Why do you want this job?');
-      await engine.submitTypedAnswer('Because of the mission.');
+      await engine.submitTypedAnswer('Because of the mission and team.');
 
       final questions = await db.watchQuestions(engine.sessionId!).first;
       expect(questions.single.source, 'typed');
       final attempts = await db.watchAttempts(questions.single.id).first;
-      expect(attempts.single.transcript, 'Because of the mission.');
+      expect(attempts.single.transcript, 'Because of the mission and team.');
       expect(attempts.single.feedback.trim(), 'Nice.');
-      expect(attempts.single.wordCount, 4);
+      expect(attempts.single.wordCount, 6);
       final session = await db.getSession(engine.sessionId!);
       expect(session!.llmCalls, 1);
     });
@@ -133,14 +170,14 @@ void main() {
       make(PracticeMode.coach);
       await engine.start();
       await engine.submitTypedQuestion('Describe your biggest failure.');
-      await engine.submitTypedAnswer('First try answer.');
+      await engine.submitTypedAnswer('First try answer, quite thin.');
       await engine.retry();
       expect(engine.state.phase, SessionPhase.userTurn);
       expect(engine.state.attemptNo, 2);
       await engine.submitTypedAnswer('Second try answer, much better.');
 
       expect(engine.state.attempts.map((a) => a.attemptNo), [1, 2]);
-      expect(llm.requests.last.userTurn, contains('First try answer.'));
+      expect(llm.requests.last.userTurn, contains('First try answer, quite thin.'));
       expect(llm.requests.last.userTurn, contains('Second try answer'));
       expect(engine.state.llmCalls, 2);
       final q = (await db.watchQuestions(engine.sessionId!).first).single;
@@ -151,7 +188,7 @@ void main() {
       make(PracticeMode.coach, cap: 1);
       await engine.start();
       await engine.submitTypedQuestion('Tell me about yourself.');
-      await engine.submitTypedAnswer('I am an engineer.');
+      await engine.submitTypedAnswer('I am an engineer at Acme.');
       await engine.nextQuestion();
       expect(engine.state.capReached, isTrue);
       await engine.submitTypedQuestion('Why this company?');
@@ -166,7 +203,7 @@ void main() {
       make(PracticeMode.coach);
       await engine.start();
       await engine.submitTypedQuestion('Tell me about yourself.');
-      await engine.submitTypedAnswer('I am an engineer.');
+      await engine.submitTypedAnswer('I am an engineer at Acme.');
       expect(engine.state.phase, SessionPhase.review);
       expect(engine.state.error, contains('busy'));
       expect(engine.state.canRetryLlm, isTrue);

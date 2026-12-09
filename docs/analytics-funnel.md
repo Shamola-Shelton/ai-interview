@@ -32,6 +32,7 @@ Firebase's retention report (users active again 4 weeks after `first_open`).
 | `llm_error` | an AI request failed | `kind`: the error kind only, never the message |
 | `guide_hidden` | the home checklist was hidden | `steps_done` |
 | `question_check` | the LLM was asked about an interviewer line the rules missed | `result` (`yes`, `no`) |
+| `answer_corrected` | the user fixed a transcript and had it coached again | `mode` |
 
 ## What to look at first
 

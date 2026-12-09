@@ -391,6 +391,8 @@ class _NoopSessionActions implements SessionActions {
   @override
   Future<void> submitTypedAnswer(String text) async {}
   @override
+  Future<void> correctAnswer(String text) async {}
+  @override
   Future<void> retry() async {}
   @override
   Future<void> retryLlm() async {}

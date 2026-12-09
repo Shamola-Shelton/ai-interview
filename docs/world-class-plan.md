@@ -35,8 +35,8 @@ Decisions
 ## 4. Logic and reliability (ongoing)
 - [x] LLM fallback for missed questions: an interviewer line of 5+ words the rules skip is checked once with a 5-token YES/NO call after 2.5 s of quiet (`question_check` event). Keyword detector measured on a labelled set (`tool/eval/detector_cases.dart`): precision 100%, recall 89%, gated in tests.
 - [ ] Measure precision and recall on real interview audio (needs recordings; run them through Settings > Test transcription).
-- [ ] Turn-taking: adjustable silence, visible "I'm done", warning when the interviewer's voice is picked up.
-- [ ] Editable transcript before the LLM call; retry for incomplete answers.
+- [x] Turn-taking: adjustable silence (setup screen), visible "I'm done", and a notice when an answer repeats the question or has interviewer-only phrases (a recording still playing).
+- [x] "Edit what I said" after feedback fixes misheard words and coaches the same attempt again (`answer_corrected` event). Answers under 5 words are not sent for feedback automatically: Retry question or ask for feedback anyway.
 - [ ] Backend alerts on provider failure rates; cost per active user.
 
 ## 5. Revenue (weeks 5-7, paywall kept)

@@ -35,6 +35,8 @@ class FakeActions implements SessionActions {
   Future<void> submitTypedAnswer(String text) async =>
       calls.add('answer:$text');
   @override
+  Future<void> correctAnswer(String text) async => calls.add('correct:$text');
+  @override
   Future<void> retry() async => calls.add('retry');
   @override
   Future<void> retryLlm() async => calls.add('retryLlm');
@@ -174,6 +176,29 @@ void main() {
       await tester.pumpAndSettle();
       expect(actions.calls, containsAllInOrder(['paywallClosed:false', 'end']));
     });
+  });
+
+  testWidgets('a misheard answer can be edited and coached again', (
+    tester,
+  ) async {
+    final actions = await pump(
+      tester,
+      base().copyWith(
+        phase: SessionPhase.review,
+        question: 'Why us?',
+        answerText: 'I like the Mitchell.',
+        output: 'Score: 5/10 ok',
+      ),
+    );
+    await tester.tap(find.byKey(const Key('editAnswer')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('editAnswerField')),
+      'I like the mission.',
+    );
+    await tester.tap(find.byKey(const Key('saveAnswerEdit')));
+    await tester.pumpAndSettle();
+    expect(actions.calls, contains('correct:I like the mission.'));
   });
 
   group('status indicator', () {

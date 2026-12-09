@@ -170,6 +170,15 @@ class ReviewActions extends StatelessWidget {
             label: const Text('Try again'),
             onPressed: a.retryLlm,
           ),
+        if (s.mode == PracticeMode.coach &&
+            s.phase == SessionPhase.review &&
+            s.answerText.trim().isNotEmpty)
+          OutlinedButton.icon(
+            key: const Key('editAnswer'),
+            icon: const Icon(Icons.edit_outlined),
+            label: const Text('Edit what I said'),
+            onPressed: () => _editAnswer(context),
+          ),
         if (s.question != null)
           FilledButton.tonalIcon(
             key: const Key('retryButton'),
@@ -185,6 +194,62 @@ class ReviewActions extends StatelessWidget {
         ),
       ],
     ),
+  );
+}
+
+/// Fix words speech recognition got wrong, then coach the answer again.
+extension on ReviewActions {
+  Future<void> _editAnswer(BuildContext context) async {
+    final corrected = await showDialog<String>(
+      context: context,
+      builder: (_) => _EditAnswerDialog(initial: s.answerText),
+    );
+    if (corrected != null) await a.correctAnswer(corrected);
+  }
+}
+
+class _EditAnswerDialog extends StatefulWidget {
+  const _EditAnswerDialog({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_EditAnswerDialog> createState() => _EditAnswerDialogState();
+}
+
+class _EditAnswerDialogState extends State<_EditAnswerDialog> {
+  late final _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Edit what I said'),
+    content: TextField(
+      key: const Key('editAnswerField'),
+      controller: _controller,
+      maxLines: 8,
+      minLines: 3,
+      autofocus: true,
+      decoration: const InputDecoration(
+        helperText: 'Fix misheard words; the coach will score it again.',
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const Key('saveAnswerEdit'),
+        onPressed: () => Navigator.pop(context, _controller.text),
+        child: const Text('Coach again'),
+      ),
+    ],
   );
 }
 

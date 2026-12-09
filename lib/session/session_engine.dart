@@ -86,6 +86,10 @@ class SessionEngine implements SessionActions {
   final _answer = AnswerCapture();
   final _typedClock = Stopwatch();
   String? _previousAnswer;
+
+  /// The previous attempt's answer as it was when this attempt began, so a
+  /// corrected transcript is compared with the right one.
+  String? _previousForAttempt;
   Future<void> Function()? _retryLlm;
   bool _ended = false;
   int _listeningLineStart = 0;
@@ -692,6 +696,8 @@ class SessionEngine implements SessionActions {
   Future<void> _finalizeAnswer(String answer, Duration duration) async {
     final metrics = SpeechMetrics.analyze(answer, duration);
     _lastMetrics = metrics;
+    _lastDuration = duration;
+    _previousForAttempt = _previousAnswer;
     _attemptId = await db.addAttempt(
       questionId: _questionId!,
       attemptNo: _state.attemptNo,
@@ -716,6 +722,64 @@ class SessionEngine implements SessionActions {
         notice: echo ? interviewerEchoNotice : null,
       ),
     );
+    if (metrics.wordCount < minAnswerWords) {
+      // Too little to coach: say so, and let the user answer again or ask
+      // for feedback anyway, instead of spending a call on it.
+      _retryLlm = _generateFeedback;
+      _set(
+        _state.copyWith(
+          phase: SessionPhase.review,
+          error:
+              'That answer was only ${metrics.wordCount} '
+              '${metrics.wordCount == 1 ? 'word' : 'words'}. Tap Retry '
+              'question to answer again, or Try again for feedback anyway.',
+          canRetryLlm: true,
+        ),
+      );
+      return;
+    }
+    await _generateFeedback();
+  }
+
+  /// Answers shorter than this are not sent for feedback automatically.
+  static const minAnswerWords = 5;
+
+  Duration _lastDuration = Duration.zero;
+
+  /// Mode 1: the user fixed words speech recognition got wrong. The attempt
+  /// is updated and coached again; it is not a new attempt.
+  @override
+  Future<void> correctAnswer(String text) async {
+    final corrected = text.trim();
+    if (_state.phase != SessionPhase.review ||
+        corrected.isEmpty ||
+        corrected == _state.answerText.trim() ||
+        _attemptId == null) {
+      return;
+    }
+    final metrics = SpeechMetrics.analyze(corrected, _lastDuration);
+    _lastMetrics = metrics;
+    await db.updateAttempt(
+      _attemptId!,
+      transcript: corrected,
+      wordCount: metrics.wordCount,
+      fillerCount: metrics.fillerCount,
+    );
+    final attempts = [..._state.attempts];
+    if (attempts.isNotEmpty && attempts.last.attemptNo == _state.attemptNo) {
+      attempts[attempts.length - 1] = AttemptSummary(
+        _state.attemptNo,
+        metrics,
+      );
+    }
+    _set(
+      _state.copyWith(
+        answerText: corrected,
+        attempts: attempts,
+        clearNotice: true,
+      ),
+    );
+    _track(Events.answerCorrected, {'mode': config.mode.name});
     await _generateFeedback();
   }
 
@@ -729,7 +793,7 @@ class SessionEngine implements SessionActions {
             question: question,
             answer: answer,
             metrics: metrics,
-            previousAnswer: _previousAnswer,
+            previousAnswer: _previousForAttempt,
           )
         : _prompts!.deliveryComparison(
             question: question,
