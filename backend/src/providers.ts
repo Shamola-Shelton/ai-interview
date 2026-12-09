@@ -31,12 +31,26 @@ export interface Attempt {
   key: string;
 }
 
-/** Every (provider, model) to try, in order, skipping providers with no key. */
-export function attemptChain(env: {
-  PROVIDER_ORDER?: string;
-  GEMINI_API_KEY?: string;
-  GROQ_API_KEY?: string;
-}): Attempt[] {
+/** 'fast' for model answers; 'quality' for Mode 1 coaching. */
+export type Tier = 'fast' | 'quality';
+
+/** Stronger Gemini models tried first for 'quality' requests. */
+export const defaultQualityModels = ['gemini-3.5-flash'];
+
+/**
+ * Every (provider, model) to try, in order, skipping providers with no key.
+ * A 'quality' request tries the stronger Gemini models first, then falls
+ * back to the usual chain, so it is never less available than 'fast'.
+ */
+export function attemptChain(
+  env: {
+    PROVIDER_ORDER?: string;
+    GEMINI_API_KEY?: string;
+    GROQ_API_KEY?: string;
+    GEMINI_QUALITY_MODELS?: string;
+  },
+  tier: Tier = 'fast',
+): Attempt[] {
   const order = (env.PROVIDER_ORDER ?? 'gemini,groq')
     .split(',')
     .map((s) => s.trim())
@@ -48,6 +62,16 @@ export function attemptChain(env: {
     if (!key) continue;
     for (const model of provider.models) out.push({ provider, model, key });
   }
+  const geminiKey = env.GEMINI_API_KEY?.trim();
+  if (tier === 'quality' && geminiKey && order.includes('gemini')) {
+    const quality = (env.GEMINI_QUALITY_MODELS ?? defaultQualityModels.join(','))
+      .split(',')
+      .map((m) => m.trim())
+      .filter((m) => m && !providers.gemini.models.includes(m));
+    out.unshift(
+      ...quality.map((model) => ({ provider: providers.gemini, model, key: geminiKey })),
+    );
+  }
   return out;
 }
 
@@ -58,6 +82,7 @@ export interface ChatInput {
   user: string;
   maxOutputTokens: number;
   reasoningEffort: ReasoningEffort;
+  tier: Tier;
 }
 
 /**

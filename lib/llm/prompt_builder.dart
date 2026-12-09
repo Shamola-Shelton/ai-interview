@@ -638,6 +638,7 @@ class PromptBuilder {
   }) => LlmRequest(
     cachedPrefix: cachedPrefix,
     maxOutputTokens: feedbackMaxTokens,
+    tier: LlmTier.quality,
     userTurn:
         'TASK: coach my answer\n'
         'Interview question: "${question.trim()}"\n\n'

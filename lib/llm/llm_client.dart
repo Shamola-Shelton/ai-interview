@@ -36,6 +36,7 @@ class LlmRequest {
     required this.userTurn,
     required this.maxOutputTokens,
     this.reasoningEffort = ReasoningEffort.low,
+    this.tier = LlmTier.fast,
   });
 
   /// CV, job description and session instructions. Kept byte-identical
@@ -52,7 +53,14 @@ class LlmRequest {
   /// How hard a thinking model reasons before answering. Ignored by models
   /// that do not reason.
   final ReasoningEffort reasoningEffort;
+
+  /// Which models the backend tries first.
+  final LlmTier tier;
 }
+
+/// [fast]: the cheap, quick model (model answers). [quality]: a stronger
+/// model first, for Mode 1 coaching; the backend falls back to [fast].
+enum LlmTier { fast, quality }
 
 /// How long a thinking model reasons; the backend sends it upstream as
 /// `reasoning_effort`.

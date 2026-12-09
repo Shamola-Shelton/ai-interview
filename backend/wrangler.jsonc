@@ -25,6 +25,9 @@
     // Providers tried in order; one without a key is skipped, so Groq alone
     // is used until the GEMINI_API_KEY secret is set.
     "PROVIDER_ORDER": "gemini,groq",
+    // Mode 1 coaching asks for the "quality" tier: these Gemini models are
+    // tried first, then the usual chain (a retired name just falls through).
+    "GEMINI_QUALITY_MODELS": "gemini-3.5-flash",
     // Model-answer and coaching calls per install per UTC day.
     "DEVICE_DAILY_LIMIT": "150",
     // Burst guard per install.

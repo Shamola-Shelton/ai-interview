@@ -24,7 +24,7 @@ Decisions
 - [x] Attempt comparison (first vs latest scored attempt, per dimension).
 - [x] Weakest-skill suggestions across sessions: Home's "Practise next" card names the weakest skill with one tip and lists the lowest-scoring recent questions; one tap starts a Mode 1 attempt at that question.
 - [x] Question type classified (`lib/llm/question_type.dart`): drives the model-answer tactic, tells the coach what a strong answer of that type looks like and the length to aim for, and is reported as a label on `answer_received`.
-- [ ] Try a stronger model for Mode 1 feedback; keep the cheap model for Mode 2.
+- [x] Mode 1 feedback asks the backend for the "quality" tier (stronger Gemini model first, `GEMINI_QUALITY_MODELS`), falling back to the usual chain; Mode 2 stays on the fast model. Compare with `tool/eval_feedback.dart` once deployed.
 
 ## 3. Experience (weeks 4-6)
 - [x] New home: practice-score card with interview-date countdown, streak and daily goal (derived from stored coach scores; framed as practice, not a prediction). "Practise next" restarts weak questions in one tap; the Start button stays pinned on each tab.

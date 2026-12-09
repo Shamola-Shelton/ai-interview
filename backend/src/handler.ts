@@ -56,6 +56,8 @@ export interface Env {
   GEMINI_API_KEY?: string;
   GROQ_API_KEY?: string;
   PROVIDER_ORDER?: string;
+  /** Comma-separated Gemini models tried first for Mode 1 coaching. */
+  GEMINI_QUALITY_MODELS?: string;
   DEVICE_DAILY_LIMIT?: string;
   DEVICE_MINUTE_LIMIT?: string;
   IP_DAILY_REGISTRATIONS?: string;
@@ -341,7 +343,7 @@ async function register(request: Request, env: Env, deps: Deps): Promise<Respons
 }
 
 function validateChat(body: any): ChatInput | string {
-  const { system, user, maxOutputTokens, reasoningEffort } = body ?? {};
+  const { system, user, maxOutputTokens, reasoningEffort, tier } = body ?? {};
   if (typeof system !== 'string' || typeof user !== 'string' || !user.trim()) {
     return 'system and user must be strings';
   }
@@ -360,6 +362,7 @@ function validateChat(body: any): ChatInput | string {
     user,
     maxOutputTokens,
     reasoningEffort: reasoningEffort === 'medium' ? 'medium' : 'low',
+    tier: tier === 'quality' ? 'quality' : 'fast',
   };
 }
 
@@ -376,7 +379,7 @@ async function chat(request: Request, env: Env, deps: Deps): Promise<Response> {
   const input = validateChat(body);
   if (typeof input === 'string') return fail(400, 'badRequest', input);
 
-  const attempts = attemptChain(env);
+  const attempts = attemptChain(env, input.tier);
   if (attempts.length === 0) return fail(503, 'server', 'No AI provider is configured');
 
   const now = deps.now();

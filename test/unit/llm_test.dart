@@ -145,6 +145,7 @@ void main() {
         'user': 'TURN',
         'maxOutputTokens': 300,
         'reasoningEffort': 'low',
+        'tier': 'fast',
       });
     });
 

@@ -223,6 +223,43 @@ describe('chat', () => {
     expect(((await blocked.json()) as any).error.kind).toBe('quota');
   });
 
+  it('coaching asks for the quality tier: the stronger model first', async () => {
+    const f = fakeFetch([sse(delta('Score: 7/10'), delta('', 'stop'))]);
+    const res = await chatRequest(env(), f.fn, { tier: 'quality' });
+    expect(res.headers.get('X-Model')).toBe('gemini-3.5-flash');
+    expect(res.headers.get('X-Fallback')).toBe('0');
+  });
+
+  it('a retired quality model falls through to the usual chain', async () => {
+    const f = fakeFetch([
+      new Response('{"error":{"message":"not found"}}', { status: 404 }),
+      sse(delta('Score: 7/10'), delta('', 'stop')),
+    ]);
+    const res = await chatRequest(env(), f.fn, { tier: 'quality' });
+    expect(res.headers.get('X-Model')).toBe('gemini-3.5-flash-lite');
+    expect(f.calls.map((c) => c.body.model)).toEqual([
+      'gemini-3.5-flash',
+      'gemini-3.5-flash-lite',
+    ]);
+  });
+
+  it('quality models are configurable, and need a Gemini key', async () => {
+    const f = fakeFetch([sse(delta('x'), delta('', 'stop'))]);
+    const res = await chatRequest(env({ GEMINI_QUALITY_MODELS: 'gemini-9-pro' }), f.fn, {
+      tier: 'quality',
+    });
+    expect(res.headers.get('X-Model')).toBe('gemini-9-pro');
+    const g = fakeFetch([sse(delta('x'), delta('', 'stop'))]);
+    const groq = await chatRequest(env({ GEMINI_API_KEY: '' }), g.fn, { tier: 'quality' });
+    expect(groq.headers.get('X-Model')).toBe('openai/gpt-oss-120b');
+  });
+
+  it('an unknown tier is treated as fast', async () => {
+    const f = fakeFetch([sse(delta('x'), delta('', 'stop'))]);
+    const res = await chatRequest(env(), f.fn, { tier: 'premium-plus' });
+    expect(res.headers.get('X-Model')).toBe('gemini-3.5-flash-lite');
+  });
+
   it('validates the output cap', async () => {
     const res = await chatRequest(env(), fakeFetch([]).fn, { maxOutputTokens: 99999 });
     expect(res.status).toBe(400);
@@ -231,7 +268,13 @@ describe('chat', () => {
 
 describe('buildBody', () => {
   it('adds reasoning headroom for thinking models only', () => {
-    const input = { system: 's', user: 'u', maxOutputTokens: 260, reasoningEffort: 'medium' as const };
+    const input = {
+      system: 's',
+      user: 'u',
+      maxOutputTokens: 260,
+      reasoningEffort: 'medium' as const,
+      tier: 'fast' as const,
+    };
     expect(buildBody('gemini-3.5-flash-lite', input).max_completion_tokens).toBe(260 + 4096);
     expect(buildBody('gemini-3.5-flash-lite', input).reasoning_effort).toBe('medium');
     expect(buildBody('gemini-3.5-flash-lite', input).include_reasoning).toBeUndefined();

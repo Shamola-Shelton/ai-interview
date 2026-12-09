@@ -117,5 +117,6 @@ class BackendLlmClient implements LlmClient {
     'user': request.userTurn,
     'maxOutputTokens': request.maxOutputTokens,
     'reasoningEffort': request.reasoningEffort.name,
+    'tier': request.tier.name,
   };
 }

@@ -568,5 +568,7 @@ void main() {
     expect(req.userTurn, contains('Behavioural story'));
     expect(req.userTurn, contains('STAR'));
     expect(req.userTurn, contains('aim for 90–120 s'));
+    expect(req.tier, LlmTier.quality);
+    expect(builder.modelAnswer('q').tier, LlmTier.fast);
   });
 }
