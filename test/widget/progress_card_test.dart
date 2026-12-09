@@ -2,6 +2,8 @@ import 'package:ai_interview/audio/mic_permission.dart';
 import 'package:ai_interview/features/home/practise_again_card.dart';
 import 'package:ai_interview/features/home/progress_card.dart';
 import 'package:ai_interview/features/home/question_packs_card.dart';
+import 'package:ai_interview/features/home/share_progress.dart';
+import 'package:ai_interview/progress/practice_progress.dart';
 import 'package:ai_interview/session/session_state.dart';
 import 'package:ai_interview/storage/app_settings.dart';
 import 'package:ai_interview/storage/database.dart';
@@ -54,6 +56,8 @@ void main() {
     await db.addAttempt(questionId: q, attemptNo: 1, feedback: feedback);
   }
 
+  final shared = <(int, String)>[];
+
   Future<void> pump(WidgetTester tester, {DateTime? interview}) async {
     await save(
       AppSettings(
@@ -69,6 +73,9 @@ void main() {
           databaseProvider.overrideWithValue(db),
           clockProvider.overrideWithValue(() => now),
           micPermissionCheckProvider.overrideWithValue(() async => false),
+          shareImageProvider.overrideWithValue(
+            (png, text) async => shared.add((png.length, text)),
+          ),
         ],
         child: const MaterialApp(
           home: Scaffold(
@@ -190,5 +197,43 @@ void main() {
       find.text('Walk me through the most complex system you have built.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('progress can be shared as a picture, numbers only', (
+    tester,
+  ) async {
+    shared.clear();
+    for (var i = 0; i < 3; i++) {
+      await answer(
+        'coach',
+        'Score: 8/10 Good.',
+        question: 'Secret question $i',
+      );
+    }
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('shareProgress')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('shareCard')), findsOneWidget);
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const Key('shareProgressNow')));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pumpAndSettle();
+    expect(shared, hasLength(1));
+    expect(shared.single.$1, greaterThan(1000), reason: 'a real PNG');
+    expect(shared.single.$2, contains('practice score 80'));
+    expect(shared.single.$2, isNot(contains('Secret')));
+  });
+
+  test('the shared text holds numbers only', () {
+    const p = PracticeProgress(
+      readiness: null,
+      scoredAnswers: 0,
+      streakDays: 0,
+      answersToday: 0,
+      dailyGoal: 3,
+      daysToInterview: null,
+    );
+    expect(shareText(p), contains('getting ready'));
   });
 }

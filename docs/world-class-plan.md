@@ -48,4 +48,5 @@ Decisions
 - [x] Languages: answers and coaching in Spanish, Portuguese, French or Hindi (Settings > Practice language). Speech recognition stays English-only, so those are typed; the session says so.
 - [ ] Multilingual speech recognition (needs non-English on-device models, tested on real audio).
 - [x] Role packs: 12 curated packs (`lib/questions/question_packs.dart`), the target role's pack first; a question starts a session on it in either mode.
-- [ ] Share cards, coach and university channel.
+- [x] Share cards: Home's progress card shares a picture with the practice score, streak and countdown only (`progress_shared` event).
+- [ ] Coach and university channel.

@@ -1,3 +1,4 @@
+import 'package:ai_interview/features/home/share_progress.dart';
 import 'package:ai_interview/storage/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -86,11 +87,24 @@ class ProgressCard extends ConsumerWidget {
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 4),
-            TextButton.icon(
-              key: const Key('interviewDate'),
-              onPressed: pickDate,
-              icon: const Icon(Icons.event_outlined),
-              label: Text(countdown),
+            Row(
+              children: [
+                Expanded(
+                  child: TextButton.icon(
+                    key: const Key('interviewDate'),
+                    onPressed: pickDate,
+                    icon: const Icon(Icons.event_outlined),
+                    label: Text(countdown),
+                  ),
+                ),
+                if (p.readiness != null || p.streakDays > 0)
+                  IconButton(
+                    key: const Key('shareProgress'),
+                    tooltip: 'Share progress',
+                    icon: const Icon(Icons.ios_share),
+                    onPressed: () => showShareProgress(context, ref, p),
+                  ),
+              ],
             ),
           ],
         ),

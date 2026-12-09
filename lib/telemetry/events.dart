@@ -51,6 +51,10 @@ abstract final class Events {
   /// Parameters: mode. A high rate means speech recognition needs work.
   static const answerCorrected = 'answer_corrected';
 
+  /// A progress card was shared. Parameters: none (the card holds only
+  /// the practice score, streak and countdown).
+  static const progressShared = 'progress_shared';
+
   static const all = [
     onboardingDone,
     cvAdded,
@@ -65,6 +69,7 @@ abstract final class Events {
     guideHidden,
     questionCheck,
     answerCorrected,
+    progressShared,
   ];
 
   /// Names Firebase reserves: logging one is refused (this is how

@@ -33,6 +33,7 @@ Firebase's retention report (users active again 4 weeks after `first_open`).
 | `guide_hidden` | the home checklist was hidden | `steps_done` |
 | `question_check` | the LLM was asked about an interviewer line the rules missed | `result` (`yes`, `no`) |
 | `answer_corrected` | the user fixed a transcript and had it coached again | `mode` |
+| `progress_shared` | a progress card was shared (score, streak, countdown only) | |
 
 ## What to look at first
 
