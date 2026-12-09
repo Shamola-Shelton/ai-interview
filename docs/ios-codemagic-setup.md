@@ -1,5 +1,7 @@
 # iOS and Codemagic setup
 
+> Before you submit, work through `docs/app-store-submission.md`.
+
 The iOS side of the project is prepared and `codemagic.yaml` is written. This
 PC cannot build for iOS, so **the first Codemagic run is the first time the iOS
 app is ever built**. Expect to fix a thing or two then.

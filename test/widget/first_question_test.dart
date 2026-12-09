@@ -61,8 +61,13 @@ void main() {
 
     final button = find.byKey(const Key('tryFirstQuestion'));
     expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
-    await tester.tap(find.byType(CheckboxListTile));
+    await tester.tap(find.byType(CheckboxListTile).first);
     await tester.pump();
+    expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
+    await tester.ensureVisible(find.byKey(const Key('aiConsentCheckbox')));
+    await tester.tap(find.byKey(const Key('aiConsentCheckbox')));
+    await tester.pump();
+    await tester.ensureVisible(button);
     await tester.tap(button);
     // The database works on real time; let it run between frames.
     for (var i = 0; i < 20; i++) {
@@ -79,6 +84,7 @@ void main() {
     await tester.runAsync(() async {
       final settings = AppSettings.fromMap(await db.readSettings());
       expect(settings.rehearsalAcknowledged, isTrue);
+      expect(settings.aiConsent, isTrue);
       expect(settings.activeProfileId, started!.profileId);
       expect(await db.getProfile(started!.profileId), isNotNull);
     });

@@ -3,6 +3,7 @@
 import 'package:ai_interview/app/routes.dart';
 import 'package:ai_interview/app/theme.dart';
 import 'package:ai_interview/audio/mic_permission.dart';
+import 'package:ai_interview/features/common/ai_consent.dart';
 import 'package:ai_interview/features/common/rehearsal_banner.dart';
 import 'package:ai_interview/session/session_engine.dart';
 import 'package:ai_interview/session/session_state.dart';
@@ -38,6 +39,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final _pages = PageController();
   int _page = 0;
   bool _acknowledged = false;
+  bool _consented = false;
   bool _busy = false;
 
   /// Result of asking for the microphone; null until asked.
@@ -78,7 +80,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     ref.read(telemetryProvider).event(Events.onboardingDone, {'next': 'home'});
     await ref
         .read(settingsProvider.notifier)
-        .edit((s) => s.copyWith(rehearsalAcknowledged: true));
+        .edit(
+          (s) => s.copyWith(rehearsalAcknowledged: true, aiConsent: true),
+        );
     if (mounted) setState(() => _busy = false);
   }
 
@@ -102,6 +106,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         .edit(
           (s) => s.copyWith(
             rehearsalAcknowledged: true,
+            aiConsent: true,
             activeProfileId: profileId,
           ),
         );
@@ -127,7 +132,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final canFinish = widget.replay || (_acknowledged && !_busy);
+    final ready = _acknowledged && _consented;
+    final canFinish = widget.replay || (ready && !_busy);
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.replay ? 'Welcome tour' : 'Welcome'),
@@ -273,11 +279,27 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         ),
                       ),
                     if (!widget.replay)
+                      Card(
+                        child: CheckboxListTile(
+                          key: const Key('aiConsentCheckbox'),
+                          value: _consented,
+                          onChanged: (v) =>
+                              setState(() => _consented = v ?? false),
+                          title: const Text(AiConsentText.agree),
+                          subtitle: const Text(
+                            'Your CV, job description, questions and answers '
+                            'go to Google Gemini (or Groq as a backup) to '
+                            'write the answers. Never your voice. Details '
+                            'under "What is sent to the AI".',
+                          ),
+                        ),
+                      ),
+                    if (!widget.replay)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: OutlinedButton.icon(
                           key: const Key('tryFirstQuestion'),
-                          onPressed: _acknowledged && !_busy
+                          onPressed: ready && !_busy
                               ? _tryFirstQuestion
                               : null,
                           icon: const Icon(Icons.bolt_outlined),

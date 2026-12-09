@@ -122,7 +122,12 @@ void main() {
 
     final button = find.widgetWithText(FilledButton, 'Get started');
     expect(tester.widget<FilledButton>(button).onPressed, isNull);
-    await tester.tap(find.byType(CheckboxListTile));
+    // The rehearsal notice alone is not enough: sending text to the AI
+    // needs its own, explicit agreement.
+    await tester.tap(find.byType(CheckboxListTile).first);
+    await tester.pump();
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    await tester.tap(find.byKey(const Key('aiConsentCheckbox')));
     await tester.pump();
     expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
   });
@@ -165,7 +170,12 @@ void main() {
   testWidgets('privacy screen names the speech engine and audio policy', (
     tester,
   ) async {
-    await tester.pumpWidget(const MaterialApp(home: PrivacyScreen()));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [secretStoreProvider.overrideWithValue(MemorySecretStore())],
+        child: const MaterialApp(home: PrivacyScreen()),
+      ),
+    );
     expect(find.textContaining('sherpa-onnx'), findsWidgets);
     expect(
       find.textContaining('never uploaded and never saved'),

@@ -5,6 +5,7 @@ import 'package:ai_interview/session/session_state.dart';
 class AppSettings {
   const new({
     this.rehearsalAcknowledged = false,
+    this.aiConsent = false,
     this.activeProfileId,
     this.speechModelId = 'fast',
     this.silenceWindowMs = 700,
@@ -30,6 +31,7 @@ class AppSettings {
     final current = m['settingsVersion'] == '$settingsVersion';
     return AppSettings(
       rehearsalAcknowledged: m['rehearsalAcknowledged'] == 'true',
+      aiConsent: m['aiConsent'] == 'true',
       activeProfileId: i('activeProfileId'),
       speechModelId: m['speechModelId'] ?? 'fast',
       silenceWindowMs: (current ? i('silenceWindowMs') : null) ?? 700,
@@ -64,6 +66,10 @@ class AppSettings {
   static const settingsVersion = 2;
 
   final bool rehearsalAcknowledged;
+
+  /// The user agreed to send their text (CV, job, questions, answers) to the
+  /// AI service and the AI providers behind it. Nothing is sent without it.
+  final bool aiConsent;
   final int? activeProfileId;
 
   /// Speech model id ('fast' or 'accurate'), see speech_models.dart.
@@ -114,6 +120,7 @@ class AppSettings {
   Map<String, String> toMap() => {
     'settingsVersion': '$settingsVersion',
     'rehearsalAcknowledged': '$rehearsalAcknowledged',
+    'aiConsent': '$aiConsent',
     'activeProfileId': activeProfileId?.toString() ?? '',
     'speechModelId': speechModelId,
     'silenceWindowMs': '$silenceWindowMs',
@@ -136,6 +143,7 @@ class AppSettings {
 
   AppSettings copyWith({
     bool? rehearsalAcknowledged,
+    bool? aiConsent,
     int? activeProfileId,
     bool clearActiveProfile = false,
     String? speechModelId,
@@ -156,6 +164,7 @@ class AppSettings {
     PracticeLanguage? language,
   }) => AppSettings(
     rehearsalAcknowledged: rehearsalAcknowledged ?? this.rehearsalAcknowledged,
+    aiConsent: aiConsent ?? this.aiConsent,
     activeProfileId: clearActiveProfile
         ? null
         : activeProfileId ?? this.activeProfileId,

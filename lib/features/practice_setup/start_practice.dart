@@ -1,5 +1,6 @@
 import 'package:ai_interview/app/routes.dart';
 import 'package:ai_interview/billing/billing_providers.dart';
+import 'package:ai_interview/features/common/ai_consent.dart';
 import 'package:ai_interview/features/paywall/paywall_screen.dart';
 import 'package:ai_interview/session/session_engine.dart';
 import 'package:ai_interview/telemetry/events.dart';
@@ -17,6 +18,8 @@ Future<void> startPractice(
   SessionConfig config, {
   String source = 'setup',
 }) async {
+  // Nothing leaves the phone until the user has agreed to it.
+  if (!await ensureAiConsent(context, ref) || !context.mounted) return;
   ref.read(telemetryProvider).event(Events.practiceStarted, {
     'mode': config.mode.name,
     'input': config.input.name,

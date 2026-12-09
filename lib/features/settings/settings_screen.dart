@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:ai_interview/app/routes.dart';
 import 'package:ai_interview/billing/billing_providers.dart';
 import 'package:ai_interview/billing/entitlement.dart';
 import 'package:ai_interview/billing/store_info.dart';
+import 'package:ai_interview/features/common/ai_consent.dart';
 import 'package:ai_interview/features/common/widgets.dart';
 import 'package:ai_interview/features/paywall/paywall_screen.dart';
 import 'package:ai_interview/llm/llm_client.dart';
@@ -179,7 +181,10 @@ class SettingsScreen extends ConsumerWidget {
               ),
               const SectionHeader('Subscription'),
               const _SubscriptionTile(),
-              const _AccessCodeTile(),
+              // Apple does not allow unlocking features with codes outside
+              // its own purchases (guideline 3.1.1). On iPhone, use App
+              // Store offer codes instead.
+              if (!Platform.isIOS) const _AccessCodeTile(),
               const SectionHeader('Help'),
               ListTile(
                 key: const Key('showGuide'),
@@ -220,6 +225,24 @@ class SettingsScreen extends ConsumerWidget {
                 value: s.crashReports,
                 onChanged: (v) =>
                     notifier.edit((x) => x.copyWith(crashReports: v)),
+              ),
+              SwitchListTile(
+                key: const Key('aiConsentSwitch'),
+                secondary: const Icon(Icons.cloud_upload_outlined),
+                title: const Text('Send my text to the AI'),
+                subtitle: const Text(
+                  'Your CV, job, questions and answers go to the AI service '
+                  'to write answers and feedback. Off: practice stops '
+                  'working until you turn it on.',
+                ),
+                value: s.aiConsent,
+                onChanged: (v) async {
+                  if (v) {
+                    await ensureAiConsent(context, ref);
+                  } else {
+                    await notifier.edit((x) => x.copyWith(aiConsent: false));
+                  }
+                },
               ),
               ListTile(
                 leading: const Icon(Icons.privacy_tip_outlined),
