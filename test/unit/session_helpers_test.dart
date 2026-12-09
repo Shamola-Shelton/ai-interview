@@ -126,4 +126,43 @@ void main() {
     );
     expect(config.cvOnly, isTrue);
   });
+
+  group('soundsLikeInterviewer', () {
+    test('the question repeated inside the answer', () {
+      expect(
+        soundsLikeInterviewer(
+          'um tell me about the hardest bug you fixed so I think',
+          'Tell me about the hardest bug you fixed.',
+        ),
+        isTrue,
+      );
+    });
+
+    test('a phrase only the interviewer says', () {
+      expect(
+        soundsLikeInterviewer(
+          'I led the migration. Do you have any questions for us',
+          'Why us?',
+        ),
+        isTrue,
+      );
+    });
+
+    test(
+      'an ordinary answer is fine, even one that echoes a short question',
+      () {
+        expect(
+          soundsLikeInterviewer('Why us? Because of the mission.', 'Why us?'),
+          isFalse,
+        );
+        expect(
+          soundsLikeInterviewer(
+            'I led a migration to Postgres with zero downtime.',
+            'Tell me about a project you are proud of.',
+          ),
+          isFalse,
+        );
+      },
+    );
+  });
 }

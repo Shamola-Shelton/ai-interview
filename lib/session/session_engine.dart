@@ -381,6 +381,10 @@ class SessionEngine implements SessionActions {
 
   final _fallback = QuestionFallback();
 
+  static const interviewerEchoNotice =
+"Your answer seems to include the interviewer's voice. Pause the "
+      'recording while you answer, or use headphones.';
+
   Future<void> _handleQuestion(String text, String source) async {
     _fallback.clear();
     final phase = _state.phase;
@@ -699,6 +703,9 @@ class SessionEngine implements SessionActions {
       wordCount: metrics.wordCount,
       fillerCount: metrics.fillerCount,
     );
+    final echo =
+        config.input == InputKind.mic &&
+        soundsLikeInterviewer(answer, _state.question ?? '');
     _set(
       _state.copyWith(
         answerText: answer,
@@ -706,6 +713,7 @@ class SessionEngine implements SessionActions {
           ..._state.attempts,
           AttemptSummary(_state.attemptNo, metrics),
         ],
+        notice: echo ? interviewerEchoNotice : null,
       ),
     );
     await _generateFeedback();

@@ -40,3 +40,22 @@ List<QuestionReviewItem> withReviewItem(
   }
   return updated;
 }
+
+/// Whether a spoken answer seems to contain the interviewer's voice: it
+/// repeats the question, or has a phrase only an interviewer says. Usually a
+/// recording still playing while the user answers.
+bool soundsLikeInterviewer(String answer, String question) {
+  String norm(String s) => s
+      .toLowerCase()
+      .replaceAll(RegExp("[^a-z0-9' ]"), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  final a = norm(answer);
+  final q = norm(question);
+  if (q.split(' ').length >= 4 && a.contains(q)) return true;
+  return RegExp(
+    r'\b(tell me about a time|walk me through your|do you have any questions '
+    'for (me|us)|what is your biggest weakness|why do you want to work '
+    r'(here|for us)|why should we hire you|thanks for coming in)\b',
+  ).hasMatch(a);
+}

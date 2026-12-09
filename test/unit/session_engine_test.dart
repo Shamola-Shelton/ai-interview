@@ -594,6 +594,21 @@ void main() {
       expect(llm.requests, isEmpty);
     });
 
+    test('warns when the answer picks up the interviewer', () async {
+      recognizer = ScriptedRecognizer([
+        'WHY DO YOU WANT TO WORK HERE',
+        'WHY DO YOU WANT TO WORK HERE BECAUSE OF THE MISSION',
+      ]);
+      llm.respond('Score: 6/10.');
+      make(PracticeMode.coach, input: InputKind.mic, pipeline: factory());
+      await engine.start();
+      await audio.feed(concat([tone(2), silence(1)]));
+      expect(engine.state.phase, SessionPhase.userTurn);
+      await audio.feed(concat([silence(1), tone(2.5), silence(3.6)]));
+      expect(engine.state.phase, SessionPhase.review);
+      expect(engine.state.notice, SessionEngine.interviewerEchoNotice);
+    });
+
     test('a missed question is checked with the LLM after a pause', () async {
       recognizer = ScriptedRecognizer([
         'SO NEXT YOUR EXPERIENCE WITH DISTRIBUTED SYSTEMS',
