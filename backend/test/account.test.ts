@@ -367,3 +367,42 @@ describe('legal pages', () => {
     expect(text).toContain('Google Play');
   });
 });
+
+describe('access codes', () => {
+  const codes = JSON.stringify({
+    'uni-spring': { days: 90, seats: 2, org: 'uni-x' },
+    OLD: { days: 30, seats: 5, expires: '2026-01-31' },
+  });
+  const redeem = (e: Env, who: string, code: string) => call(e, '/v1/redeem', who, { code });
+
+  it('unlock premium for the code days, matching case and spaces loosely', async () => {
+    now = T0;
+    const e = env({ ACCESS_CODES: codes, ENFORCE_USAGE: 'true' });
+    const res = await redeem(e, A, ' Uni-Spring ');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ premium: true });
+    expect((await call(e, '/v1/chat', A, chatBody, google(null).fn)).status).toBe(200);
+    // Still premium before the end, not after it.
+    now = T0 + 89 * 86400_000;
+    expect(await (await call(e, '/v1/entitlement', A)).json()).toMatchObject({ premium: true });
+    now = T0 + 91 * 86400_000;
+    expect(await (await call(e, '/v1/entitlement', A)).json()).toMatchObject({ premium: false });
+  });
+
+  it('refuse unknown and expired codes', async () => {
+    now = T0;
+    const e = env({ ACCESS_CODES: codes });
+    expect((await redeem(e, A, 'nope')).status).toBe(400);
+    expect((await redeem(e, A, 'old')).status).toBe(400);
+    expect((await redeem(env(), A, 'uni-spring')).status).toBe(400);
+  });
+
+  it('give each code only its number of seats, keeping a redeemer\'s seat', async () => {
+    now = T0;
+    const e = env({ ACCESS_CODES: codes });
+    expect((await redeem(e, A, 'uni-spring')).status).toBe(200);
+    expect((await redeem(e, A, 'uni-spring')).status).toBe(200);
+    expect((await redeem(e, B, 'uni-spring')).status).toBe(200);
+    expect((await redeem(e, 'install-c-123456', 'uni-spring')).status).toBe(409);
+  });
+});

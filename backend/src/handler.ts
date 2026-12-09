@@ -10,6 +10,7 @@
 // in the X-Model header, and X-Fallback is "1" when it was not the first
 // choice. Prompt text is never logged.
 
+import { checkCode, parseCodes } from './access_codes';
 import { recordChat, type MetricsSink } from './metrics';
 import {
   attemptChain,
@@ -50,6 +51,7 @@ export interface AccountStub {
 export interface OwnerStub {
   claim(installId: string): Promise<string | null>;
   owner(): Promise<string | null>;
+  join(installId: string, seats: number): Promise<'joined' | 'already' | 'full'>;
 }
 
 export interface Env {
@@ -80,6 +82,8 @@ export interface Env {
   MIN_BUILD_IOS?: string;
   /** Public address of this service, for the legal pages. */
   SUPPORT_EMAIL?: string;
+  /** JSON map of access codes (see access_codes.ts). */
+  ACCESS_CODES?: string;
   /** Workers Analytics Engine dataset for per-request metrics (optional). */
   METRICS?: MetricsSink;
   QUOTA: { idFromName(name: string): any; get(id: any): QuotaStub };
@@ -158,7 +162,8 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
     pathname === '/v1/session/start' ||
     pathname === '/v1/session/beat' ||
     pathname === '/v1/entitlement' ||
-    pathname === '/v1/purchase/verify'
+    pathname === '/v1/purchase/verify' ||
+    pathname === '/v1/redeem'
   ) {
     return account(request, pathname, env, deps);
   }
@@ -195,6 +200,8 @@ async function refreshPremium(env: Env, installId: string, deps: Deps): Promise<
   const record = await acct.premiumRecord();
   if (!record) return;
   const now = deps.now();
+  // Access codes simply run out at `until`.
+  if (record.store === 'code') return;
   const store = record.store ?? 'google';
   const owner = await (await ownerStub(env, store, record.token)).owner();
   if (owner && owner !== installId) {
@@ -242,6 +249,42 @@ async function account(
   const now = deps.now();
   const tz = body?.tzOffsetMin ?? 0;
   const acct = accountStub(env, installId);
+
+  if (pathname === '/v1/redeem') {
+    const entered = body?.code;
+    if (typeof entered !== 'string' || entered.length < 3 || entered.length > 64) {
+      return fail(400, 'badRequest', 'Enter an access code');
+    }
+    // Guessing codes is limited per install.
+    const tries = await quota(env, `redeem:${installId}`).consume(10, 0, now);
+    if (!tries.ok) return fail(429, 'rateLimited', 'Too many tries today', tries.retryAfterSeconds);
+    const check = checkCode(parseCodes(env.ACCESS_CODES), entered, now);
+    if (!check.ok) {
+      return fail(
+        400,
+        'badRequest',
+        check.reason === 'expired' ? 'This access code has expired' : 'This access code is not valid',
+      );
+    }
+    const seat = await env.TOKEN_OWNER.get(
+      env.TOKEN_OWNER.idFromName(`code:${check.code}`),
+    ).join(installId, check.grant.seats);
+    if (seat === 'full') return fail(409, 'badRequest', 'All places on this access code are taken');
+    const current = await acct.premiumRecord();
+    const until = now + check.grant.days * 24 * 60 * 60 * 1000;
+    // Never shorten premium the user already has.
+    if (!current || current.until < until) {
+      await acct.setPremium({
+        until,
+        token: `code:${check.code}`,
+        productId: 'access_code',
+        checkedAtMs: now,
+        store: 'code',
+      });
+    }
+    console.log(`access code redeemed: org=${check.grant.org ?? '-'} seat=${seat}`);
+    return json(200, await acct.status(now, tz, freeSeconds(env)));
+  }
 
   if (pathname === '/v1/purchase/verify' && body?.store === 'apple') {
     const { productId, purchaseToken } = body;

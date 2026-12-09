@@ -23,6 +23,7 @@
   //   npx wrangler secret put GEMINI_API_KEY
   //   npx wrangler secret put GROQ_API_KEY
   //   npx wrangler secret put GOOGLE_PLAY_SERVICE_ACCOUNT_JSON  (see docs/play-billing-setup.md)
+  //   npx wrangler secret put ACCESS_CODES  (optional; see docs/coach-university-channel.md)
   // For `wrangler dev`, put the same names in backend/.dev.vars (git-ignored).
   "vars": {
     // Providers tried in order; one without a key is skipped, so Groq alone

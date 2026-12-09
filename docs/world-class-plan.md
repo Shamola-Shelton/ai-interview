@@ -49,4 +49,5 @@ Decisions
 - [ ] Multilingual speech recognition (needs non-English on-device models, tested on real audio).
 - [x] Role packs: 12 curated packs (`lib/questions/question_packs.dart`), the target role's pack first; a question starts a session on it in either mode.
 - [x] Share cards: Home's progress card shares a picture with the practice score, streak and countdown only (`progress_shared` event).
-- [ ] Coach and university channel.
+- [x] Coach and university channel: access codes (`docs/coach-university-channel.md`). A coach or careers office gets a code with a number of seats and days; students enter it in Settings > Have an access code? and get Premium. Codes are a backend secret, seats are counted per install, and the event `code_redeemed` carries no code.
+- [ ] Issue the first codes and sell them (pricing and outreach are yours to decide).

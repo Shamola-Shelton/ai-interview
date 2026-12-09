@@ -80,4 +80,18 @@ export class TokenOwner extends DurableObject {
   async owner(): Promise<string | null> {
     return (await this.ctx.storage.get<string>('owner')) ?? null;
   }
+
+  /**
+   * Access codes reuse this object (`code:<code>`) as a seat counter: adds
+   * [installId] unless all [seats] are taken. An install that already joined
+   * keeps its seat.
+   */
+  async join(installId: string, seats: number): Promise<'joined' | 'already' | 'full'> {
+    const members = (await this.ctx.storage.get<string[]>('members')) ?? [];
+    if (members.includes(installId)) return 'already';
+    if (members.length >= seats) return 'full';
+    members.push(installId);
+    await this.ctx.storage.put('members', members);
+    return 'joined';
+  }
 }

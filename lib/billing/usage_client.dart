@@ -29,6 +29,10 @@ abstract interface class UsageClient {
     required String purchaseToken,
     String store = 'google',
   });
+
+  /// Redeems an access code from a coach, bootcamp or university, which
+  /// unlocks Premium for a set time.
+  Future<Entitlement> redeem(String code);
 }
 
 class BackendUsageClient implements UsageClient {
@@ -57,6 +61,10 @@ class BackendUsageClient implements UsageClient {
     'purchaseToken': purchaseToken,
     'store': store,
   });
+
+  @override
+  Future<Entitlement> redeem(String code) =>
+      _post('/v1/redeem', {'code': code.trim()});
 
   Future<Entitlement> _post(String path, [Map<String, Object?>? extra]) async {
     final body = jsonEncode({

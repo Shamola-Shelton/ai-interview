@@ -2,13 +2,17 @@ import 'dart:async';
 
 import 'package:ai_interview/app/routes.dart';
 import 'package:ai_interview/billing/billing_providers.dart';
+import 'package:ai_interview/billing/entitlement.dart';
 import 'package:ai_interview/billing/store_info.dart';
 import 'package:ai_interview/features/common/widgets.dart';
 import 'package:ai_interview/features/paywall/paywall_screen.dart';
+import 'package:ai_interview/llm/llm_client.dart';
 import 'package:ai_interview/llm/practice_language.dart';
 import 'package:ai_interview/session/session_providers.dart';
 import 'package:ai_interview/session/session_state.dart';
 import 'package:ai_interview/storage/providers.dart';
+import 'package:ai_interview/telemetry/events.dart';
+import 'package:ai_interview/telemetry/telemetry.dart';
 import 'package:ai_interview/transcription/model_store.dart';
 import 'package:ai_interview/transcription/speech_models.dart';
 import 'package:flutter/material.dart';
@@ -175,6 +179,7 @@ class SettingsScreen extends ConsumerWidget {
               ),
               const SectionHeader('Subscription'),
               const _SubscriptionTile(),
+              const _AccessCodeTile(),
               const SectionHeader('Help'),
               ListTile(
                 key: const Key('showGuide'),
@@ -426,6 +431,117 @@ class _SubscriptionTile extends ConsumerWidget {
         await showPaywall(context);
         await ref.read(entitlementProvider.notifier).refresh();
       },
+    );
+  }
+}
+
+/// Premium from a coach, bootcamp or university: they hand out a code.
+class _AccessCodeTile extends ConsumerWidget {
+  const _AccessCodeTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ListTile(
+      key: const Key('accessCodeTile'),
+      leading: const Icon(Icons.school_outlined),
+      title: const Text('Have an access code?'),
+      subtitle: const Text(
+        'From your coach, bootcamp or university. It unlocks Premium.',
+      ),
+      onTap: () async {
+        final entitlement = await showDialog<Entitlement>(
+          context: context,
+          builder: (_) => const _AccessCodeDialog(),
+        );
+        if (entitlement == null || !context.mounted) return;
+        ref.read(entitlementProvider.notifier).apply(entitlement);
+        ref.read(telemetryProvider).event(Events.codeRedeemed);
+        final until = entitlement.premiumUntil;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              until == null
+                  ? 'Premium unlocked.'
+                  : 'Premium unlocked until ${_date(until)}.',
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  static String _date(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}';
+}
+
+class _AccessCodeDialog extends ConsumerStatefulWidget {
+  const _AccessCodeDialog();
+
+  @override
+  ConsumerState<_AccessCodeDialog> createState() => _AccessCodeDialogState();
+}
+
+class _AccessCodeDialogState extends ConsumerState<_AccessCodeDialog> {
+  final _controller = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _redeem() async {
+    final code = _controller.text.trim();
+    if (code.length < 3) {
+      setState(() => _error = 'Enter the code you were given.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final entitlement = await ref.read(usageClientProvider).redeem(code);
+      if (mounted) Navigator.of(context).pop(entitlement);
+    } on LlmException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = e.kind == LlmErrorKind.badRequest ? e.message : e.userMessage;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Access code'),
+      content: TextField(
+        key: const Key('accessCodeField'),
+        controller: _controller,
+        autofocus: true,
+        enabled: !_busy,
+        textCapitalization: TextCapitalization.characters,
+        decoration: InputDecoration(
+          labelText: 'Code',
+          errorText: _error,
+        ),
+        onSubmitted: (_) => _redeem(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('redeemAccessCode'),
+          onPressed: _busy ? null : _redeem,
+          child: const Text('Unlock'),
+        ),
+      ],
     );
   }
 }

@@ -21,8 +21,9 @@ export interface PremiumRecord {
   productId: string;
   /** Last time the purchase was checked with the store. */
   checkedAtMs: number;
-  /** Which store sold it; Google Play when missing (older records). */
-  store?: 'google' | 'apple';
+  /** Which store sold it; Google Play when missing (older records).
+   * 'code': an access code, which ends at [until] and is never rechecked. */
+  store?: 'google' | 'apple' | 'code';
 }
 
 export interface AccountState {

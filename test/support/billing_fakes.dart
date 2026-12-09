@@ -4,6 +4,7 @@ import 'package:ai_interview/billing/billing_providers.dart';
 import 'package:ai_interview/billing/billing_service.dart';
 import 'package:ai_interview/billing/entitlement.dart';
 import 'package:ai_interview/billing/usage_client.dart';
+import 'package:ai_interview/llm/llm_client.dart';
 import 'package:flutter_test/flutter_test.dart' show Fake;
 import 'package:in_app_purchase/in_app_purchase.dart';
 
@@ -64,6 +65,24 @@ class FakeUsage implements UsageClient {
     final error = failWith;
     if (error != null) throw error;
     return verifyResult ?? current;
+  }
+
+  /// Codes [redeem] accepts, and what each answers.
+  final codes = <String, Entitlement>{};
+
+  @override
+  Future<Entitlement> redeem(String code) async {
+    calls.add('redeem:$code');
+    final error = failWith;
+    if (error != null) throw error;
+    final granted = codes[code.trim().toUpperCase()];
+    if (granted == null) {
+      throw const LlmException(
+        LlmErrorKind.badRequest,
+        'This access code is not valid',
+      );
+    }
+    return current = granted;
   }
 }
 

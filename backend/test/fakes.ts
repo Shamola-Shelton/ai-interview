@@ -52,9 +52,17 @@ export function fakeAccounts() {
 
 export function fakeOwners() {
   const owners = new Map<string, string>();
+  const members = new Map<string, string[]>();
   return {
     idFromName: (name: string) => name,
     get: (name: string): OwnerStub => ({
+      join: async (installId, seats) => {
+        const list = members.get(name) ?? [];
+        if (list.includes(installId)) return 'already';
+        if (list.length >= seats) return 'full';
+        members.set(name, [...list, installId]);
+        return 'joined';
+      },
       claim: async (installId) => {
         const previous = owners.get(name) ?? null;
         owners.set(name, installId);

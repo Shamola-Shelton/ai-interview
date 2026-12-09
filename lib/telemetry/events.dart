@@ -55,6 +55,10 @@ abstract final class Events {
   /// the practice score, streak and countdown).
   static const progressShared = 'progress_shared';
 
+  /// An access code from a coach or university unlocked Premium.
+  /// Parameters: none (codes are not logged).
+  static const codeRedeemed = 'code_redeemed';
+
   static const all = [
     onboardingDone,
     cvAdded,
@@ -70,6 +74,7 @@ abstract final class Events {
     questionCheck,
     answerCorrected,
     progressShared,
+    codeRedeemed,
   ];
 
   /// Names Firebase reserves: logging one is refused (this is how
