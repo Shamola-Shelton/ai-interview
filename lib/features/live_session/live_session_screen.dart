@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ai_interview/app/theme.dart';
 import 'package:ai_interview/features/common/rehearsal_banner.dart';
 import 'package:ai_interview/features/common/widgets.dart';
 import 'package:ai_interview/features/live_session/widgets/feedback_cards.dart';
@@ -93,10 +94,8 @@ class _LiveSessionViewState extends State<LiveSessionView>
 
   /// Free practice time is only counted while the screen is in the foreground.
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) =>
-      widget.actions.setForeground(
-        foreground: state == AppLifecycleState.resumed,
-      );
+  void didChangeAppLifecycleState(AppLifecycleState state) => widget.actions
+      .setForeground(foreground: state == AppLifecycleState.resumed);
 
   /// The free minutes are used up: offer Premium. Carry on if the user
   /// subscribes, otherwise end the session.
@@ -178,164 +177,180 @@ class _LiveSessionViewState extends State<LiveSessionView>
     final scheme = Theme.of(context).colorScheme;
     final isModelSessionReview =
         s.mode == PracticeMode.model && s.phase == SessionPhase.review;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          s.mode == PracticeMode.coach ? 'Coach mode' : 'Model-answer mode',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+    // Buttons, chips and links take the mode's colour (teal for coaching,
+    // indigo for model answers).
+    final palette = ModePalette.of(context, s.mode);
+    final baseTheme = Theme.of(context);
+    return Theme(
+      data: baseTheme.copyWith(
+        colorScheme: scheme.copyWith(
+          primary: palette.primary,
+          onPrimary: palette.onPrimary,
+          primaryContainer: palette.container,
+          onPrimaryContainer: palette.onContainer,
+          secondaryContainer: palette.container,
+          onSecondaryContainer: palette.onContainer,
         ),
-        bottom: (s.freeSecondsLeft != null && !s.premium)
-            ? PreferredSize(
-                preferredSize: const Size.fromHeight(34),
-                child: FreeTimeChip(secondsLeft: s.freeSecondsLeft!),
-              )
-            : null,
-        actions: [
-          Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: MediaQuery.sizeOf(context).width < 380 ? 116 : 180,
-              ),
-              child: Container(
-                margin: const EdgeInsets.only(right: 4),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
+      ),
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            s.mode == PracticeMode.coach ? 'Coach' : 'Model answers',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          bottom: (s.freeSecondsLeft != null && !s.premium)
+              ? PreferredSize(
+                  preferredSize: const Size.fromHeight(34),
+                  child: FreeTimeChip(secondsLeft: s.freeSecondsLeft!),
+                )
+              : null,
+          actions: [
+            Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width < 380 ? 116 : 180,
                 ),
-                decoration: BoxDecoration(
-                  color: scheme.secondaryContainer,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  'Q ${s.questionsAsked}/${s.questionCap} · '
-                  'LLM calls ${s.llmCalls}',
-                  key: const Key('usage'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: scheme.onSecondaryContainer,
+                child: Container(
+                  margin: const EdgeInsets.only(right: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: palette.container,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    'Q ${s.questionsAsked}/${s.questionCap} · '
+                    'LLM calls ${s.llmCalls}',
+                    key: const Key('usage'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium
+                        ?.copyWith(color: palette.onContainer),
                   ),
                 ),
               ),
             ),
-          ),
-          if (s.mode == PracticeMode.model &&
-              s.phase != SessionPhase.review &&
-              s.phase != SessionPhase.ended)
-            IconButton(
-              key: const Key('fullScreenButton'),
-              tooltip: 'Full screen',
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-              icon: const Icon(Icons.fullscreen),
-              onPressed: () => _setFullScreen(true),
-            ),
-          if (s.phase != SessionPhase.ended)
-            IconButton(
-              tooltip: 'End session',
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-              icon: const Icon(Icons.stop_circle_outlined),
-              onPressed: () => Navigator.of(context).maybePop(),
-            ),
-        ],
-      ),
-      body: Column(
-        children: [
-          const RehearsalBanner(),
-          StatusBar(state: s),
-          // Short phones: the status bar already names the step, and the
-          // space goes to the answer.
-          if (MediaQuery.sizeOf(context).height >= 640) FlowSteps(state: s),
-          if (s.mode == PracticeMode.model && s.phase != SessionPhase.ended)
-            ResponseStyleBar(state: s, actions: a),
-          if (s.audioUnavailable != null && s.input == InputKind.mic)
-            InfoStrip(
-              icon: Icons.mic_off_outlined,
-              text: '${s.audioUnavailable}',
-              color: scheme.surfaceContainerHighest,
-            ),
-          if (s.notice != null)
-            InfoStrip(
-              icon: Icons.info_outline,
-              text: s.notice!,
-              color: scheme.secondaryContainer,
-              onClose: a.dismissNotice,
-            ),
-          if (s.error != null)
-            InfoStrip(
-              key: const Key('error'),
-              icon: Icons.error_outline,
-              text: s.error!,
-              color: scheme.errorContainer,
-            ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-              children: [
-                if (isModelSessionReview) ...[
-                  SessionReviewSection(state: s, actions: a),
-                  ReviewActions(state: s, actions: a),
-                ] else ...[
-                  if (s.question != null) QuestionCard(state: s, actions: a),
-                  if (s.mode == PracticeMode.model && s.question != null)
-                    ModelAnswerCard(state: s, actions: a),
-                  if (s.mode == PracticeMode.model &&
-                      s.phase == SessionPhase.modelAnswerReady)
-                    ModelAnswerActions(state: s, actions: a),
-                  if (s.phase == SessionPhase.userTurn)
-                    AnswerInputCard(
-                      state: s,
-                      actions: a,
-                      answerController: _answerInput,
-                    ),
-                  if (s.mode == PracticeMode.coach &&
-                      (s.phase == SessionPhase.finishing ||
-                          s.phase == SessionPhase.generatingFeedback ||
-                          s.phase == SessionPhase.review))
-                    AnswerCard(state: s, actions: a),
-                  if (s.output.isNotEmpty ||
-                      s.phase == SessionPhase.generatingFeedback)
-                    if (FeedbackCard.applies(s))
-                      FeedbackCard(state: s, actions: a)
-                    else
-                      OutputCard(state: s, actions: a),
-                  if (s.attempts.length > 1) AttemptsCard(state: s, actions: a),
-                  if (s.phase == SessionPhase.review)
+            if (s.mode == PracticeMode.model &&
+                s.phase != SessionPhase.review &&
+                s.phase != SessionPhase.ended)
+              IconButton(
+                key: const Key('fullScreenButton'),
+                tooltip: 'Full screen',
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                icon: const Icon(Icons.fullscreen),
+                onPressed: () => _setFullScreen(true),
+              ),
+            if (s.phase != SessionPhase.ended)
+              IconButton(
+                tooltip: 'End session',
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                icon: const Icon(Icons.stop_circle_outlined),
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
+          ],
+        ),
+        body: Column(
+          children: [
+            const RehearsalBanner(),
+            StatusBar(state: s),
+            // Short phones: the status bar already names the step, and the
+            // space goes to the answer.
+            if (MediaQuery.sizeOf(context).height >= 640) FlowSteps(state: s),
+            if (s.mode == PracticeMode.model && s.phase != SessionPhase.ended)
+              ResponseStyleBar(state: s, actions: a),
+            if (s.audioUnavailable != null && s.input == InputKind.mic)
+              InfoStrip(
+                icon: Icons.mic_off_outlined,
+                text: '${s.audioUnavailable}',
+                color: scheme.surfaceContainerHighest,
+              ),
+            if (s.notice != null)
+              InfoStrip(
+                icon: Icons.info_outline,
+                text: s.notice!,
+                color: scheme.secondaryContainer,
+                onClose: a.dismissNotice,
+              ),
+            if (s.error != null)
+              InfoStrip(
+                key: const Key('error'),
+                icon: Icons.error_outline,
+                text: s.error!,
+                color: scheme.errorContainer,
+              ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                children: [
+                  if (isModelSessionReview) ...[
+                    SessionReviewSection(state: s, actions: a),
                     ReviewActions(state: s, actions: a),
-                  if (s.phase == SessionPhase.listening)
-                    ListeningHelp(state: s, actions: a),
-                  if (s.mode == PracticeMode.model &&
-                      s.phase == SessionPhase.listening &&
-                      s.reviewItems.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: OutlinedButton.icon(
-                          key: const Key('reviewSessionButton'),
-                          icon: const Icon(Icons.fact_check_outlined),
-                          label: Text(
-                            'Review session (${s.reviewItems.length})',
+                  ] else ...[
+                    if (s.question != null) QuestionCard(state: s, actions: a),
+                    if (s.mode == PracticeMode.model && s.question != null)
+                      ModelAnswerCard(state: s, actions: a),
+                    if (s.mode == PracticeMode.model &&
+                        s.phase == SessionPhase.modelAnswerReady)
+                      ModelAnswerActions(state: s, actions: a),
+                    if (s.phase == SessionPhase.userTurn)
+                      AnswerInputCard(
+                        state: s,
+                        actions: a,
+                        answerController: _answerInput,
+                      ),
+                    if (s.mode == PracticeMode.coach &&
+                        (s.phase == SessionPhase.finishing ||
+                            s.phase == SessionPhase.generatingFeedback ||
+                            s.phase == SessionPhase.review))
+                      AnswerCard(state: s, actions: a),
+                    if (s.output.isNotEmpty ||
+                        s.phase == SessionPhase.generatingFeedback)
+                      if (FeedbackCard.applies(s))
+                        FeedbackCard(state: s, actions: a)
+                      else
+                        OutputCard(state: s, actions: a),
+                    if (s.attempts.length > 1)
+                      AttemptsCard(state: s, actions: a),
+                    if (s.phase == SessionPhase.review)
+                      ReviewActions(state: s, actions: a),
+                    if (s.phase == SessionPhase.listening)
+                      ListeningHelp(state: s, actions: a),
+                    if (s.mode == PracticeMode.model &&
+                        s.phase == SessionPhase.listening &&
+                        s.reviewItems.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: OutlinedButton.icon(
+                            key: const Key('reviewSessionButton'),
+                            icon: const Icon(Icons.fact_check_outlined),
+                            label: Text(
+                              'Review session (${s.reviewItems.length})',
+                            ),
+                            onPressed: a.finishSessionReview,
                           ),
-                          onPressed: a.finishSessionReview,
                         ),
                       ),
-                    ),
+                  ],
+                  if (s.livePartial.isNotEmpty &&
+                      s.phase != SessionPhase.userTurn &&
+                      s.phase != SessionPhase.ended)
+                    HearingCard(state: s, actions: a),
+                  if (s.lines.isNotEmpty &&
+                      (s.phase == SessionPhase.listening ||
+                          s.phase == SessionPhase.modelAnswerReady ||
+                          s.phase == SessionPhase.review))
+                    Transcript(state: s, actions: a),
                 ],
-                if (s.livePartial.isNotEmpty &&
-                    s.phase != SessionPhase.userTurn &&
-                    s.phase != SessionPhase.ended)
-                  HearingCard(state: s, actions: a),
-                if (s.lines.isNotEmpty &&
-                    (s.phase == SessionPhase.listening ||
-                        s.phase == SessionPhase.modelAnswerReady ||
-                        s.phase == SessionPhase.review))
-                  Transcript(state: s, actions: a),
-              ],
+              ),
             ),
-          ),
-          if (canAsk) QuestionBar(state: s, actions: a),
-        ],
+            if (canAsk) QuestionBar(state: s, actions: a),
+          ],
+        ),
       ),
     );
   }

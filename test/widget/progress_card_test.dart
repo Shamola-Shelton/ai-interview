@@ -98,7 +98,8 @@ void main() {
     await pump(tester);
     expect(text(tester, 'practiceScore'), '–');
     expect(text(tester, 'streak'), '0');
-    expect(text(tester, 'dailyGoal'), '0/3');
+    expect(text(tester, 'dailyGoal'), '0');
+    expect(find.text('of 3 today'), findsOneWidget);
     expect(text(tester, 'progressCaption'), contains('3 more questions'));
     expect(find.text('Set interview date'), findsOneWidget);
   });
@@ -110,7 +111,7 @@ void main() {
     await pump(tester, interview: today.add(const Duration(days: 5)));
     expect(text(tester, 'practiceScore'), '80');
     expect(text(tester, 'streak'), '1');
-    expect(text(tester, 'dailyGoal'), '3/3');
+    expect(text(tester, 'dailyGoal'), '3');
     expect(find.text('goal met'), findsOneWidget);
     expect(find.text('5 days to your interview'), findsOneWidget);
     expect(text(tester, 'progressCaption'), contains('does not predict'));

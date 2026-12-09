@@ -60,14 +60,17 @@ class StatusBar extends StatelessWidget {
         state.phase == SessionPhase.finishing;
     final listening = state.phase == SessionPhase.listening && state.usesMic;
     final palette = ModePalette.of(context, state.mode);
+    // Your turn is the loudest state; listening and working are tinted with
+    // the mode colour; anything else (review, ended) stays neutral.
+    final tinted = working || listening || state.phase == SessionPhase.listening;
     final bg = yourTurn
         ? palette.primary
-        : working
+        : tinted
         ? palette.container
-        : scheme.surfaceContainerHigh;
+        : Theme.of(context).cardTheme.color ?? scheme.surfaceContainerLow;
     final fg = yourTurn
         ? palette.onPrimary
-        : working
+        : tinted
         ? palette.onContainer
         : scheme.onSurface;
     return Semantics(
@@ -81,7 +84,17 @@ class StatusBar extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(20),
+          border: yourTurn || tinted
+              ? null
+              : Border.all(color: scheme.outlineVariant),
+          gradient: yourTurn
+              ? LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: palette.gradient,
+                )
+              : null,
         ),
         child: Row(
           children: [
@@ -125,7 +138,7 @@ class StatusBar extends StatelessWidget {
                       ),
                     Padding(
                       padding: const EdgeInsets.only(top: 6, right: 8),
-                      child: LevelMeter(levelDb: state.levelDb, color: fg),
+                      child: LevelMeter(levelDb: state.levelDb, color: palette.primary),
                     ),
                   ],
                 ],
@@ -187,7 +200,7 @@ class FlowSteps extends StatelessWidget {
                         color: i <= current
                             ? palette.primary
                             : scheme.outlineVariant.withValues(alpha: 0.6),
-                        borderRadius: BorderRadius.circular(3),
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
                     const SizedBox(height: 5),
@@ -413,12 +426,13 @@ class LevelMeter extends StatelessWidget {
                   child: Align(
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 110),
+                      width: 4,
                       height: 4 + 18 * v * weight,
                       decoration: BoxDecoration(
                         color: v * weight > 0.08
                             ? c
                             : c.withValues(alpha: 0.25),
-                        borderRadius: BorderRadius.circular(3),
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
                   ),

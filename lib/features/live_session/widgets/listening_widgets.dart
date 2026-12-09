@@ -118,7 +118,7 @@ class ListeningHelp extends StatelessWidget {
                   Text(
                     s.usesMic
                         ? 'Play the interview. When a question is detected you '
-                              'will hear a chime. Missed one? Tap "Treat as '
+                              'will hear a chime. Missed one? Tap "That\'s a '
                               'question" or type it below.'
                         : 'Type an interview question below to practise.',
                     style: theme.textTheme.bodyMedium?.copyWith(
@@ -247,6 +247,7 @@ class _QuestionBarState extends State<QuestionBar> {
         children: [
           if (s.usesMic) ...[
             Flexible(
+              flex: 5,
               child: FilledButton.tonal(
                 key: const Key('treatAsQuestion'),
                 onPressed: a.treatAsQuestion,
@@ -257,7 +258,7 @@ class _QuestionBarState extends State<QuestionBar> {
                   ),
                 ),
                 child: const Text(
-                  'Treat as question',
+                  "That's a question",
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -266,7 +267,7 @@ class _QuestionBarState extends State<QuestionBar> {
             const SizedBox(width: 8),
           ],
           Expanded(
-            flex: 2,
+            flex: 6,
             child: TextField(
               key: const Key('questionField'),
               controller: _input,

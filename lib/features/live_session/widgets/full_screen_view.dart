@@ -232,7 +232,7 @@ class _FullScreenViewState extends State<FullScreenView> {
                                 FilledButton.tonalIcon(
                                   key: const Key('treatAsQuestion'),
                                   icon: const Icon(Icons.help_outline),
-                                  label: const Text('Treat as question'),
+                                  label: const Text("That's a question"),
                                   onPressed: a.treatAsQuestion,
                                 ),
                                 const SizedBox(height: 8),

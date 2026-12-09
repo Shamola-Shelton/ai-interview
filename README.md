@@ -175,8 +175,8 @@ AudioSource → UtteranceSegmenter(Vad) → Transcriber → TurnAssigner → Que
   until silence. Pause the interview video while you answer, or the
   interviewer's voice will be treated as your answer. (Speaker diarization is
   out of scope for now.)
-- Question detection is rule-based and will miss unusual phrasing; use "Treat
-  as question" or the per-line help button.
+- Question detection is rule-based and will miss unusual phrasing; use "That's a
+  question" or the per-line help button.
 - Speech recognition is English only; other practice languages are typed.
 - Speech detection is energy-based and can mistake other loud sounds for
   speech; practise in a quiet room.

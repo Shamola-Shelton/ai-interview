@@ -639,8 +639,8 @@ class _ModeHeader extends StatelessWidget {
   final PracticeMode mode;
 
   List<String> get _steps => switch (mode) {
-    PracticeMode.coach => ['Hear Q', 'Speak aloud', '1–10 Score'],
-    PracticeMode.model => ['Hear Q', 'CV answer', 'Refine & save'],
+    PracticeMode.coach => ['Hear', 'Answer', 'Score'],
+    PracticeMode.model => ['Hear', 'Answer', 'Refine'],
   };
 
   @override
