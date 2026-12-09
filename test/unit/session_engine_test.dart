@@ -805,7 +805,7 @@ void main() {
       await engine.submitTypedQuestion('Tell me about your proudest project.');
 
       expect(log.named(Events.answerReceived), [
-        {'mode': 'model', 'kind': 'answer', 'grounded': 1},
+        {'mode': 'model', 'kind': 'answer', 'grounded': 1, 'qtype': 'direct'},
       ]);
     });
 

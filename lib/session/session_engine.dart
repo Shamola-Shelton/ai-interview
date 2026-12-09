@@ -9,6 +9,7 @@ import 'package:ai_interview/llm/context_budget.dart';
 import 'package:ai_interview/llm/grounding.dart';
 import 'package:ai_interview/llm/llm_client.dart';
 import 'package:ai_interview/llm/prompt_builder.dart';
+import 'package:ai_interview/llm/question_type.dart';
 import 'package:ai_interview/session/answer_capture.dart';
 import 'package:ai_interview/session/listening_pipeline.dart';
 import 'package:ai_interview/session/practice_meter.dart';
@@ -534,6 +535,7 @@ class SessionEngine implements SessionActions {
       'mode': config.mode.name,
       'kind': refinement == null ? 'answer' : 'refined',
       'grounded': config.cvOnly ? 1 : 0,
+      'qtype': QuestionType.of(question).name,
     });
   }
 
@@ -721,6 +723,7 @@ class SessionEngine implements SessionActions {
         'mode': config.mode.name,
         'kind': 'feedback',
         'grounded': config.cvOnly ? 1 : 0,
+        'qtype': QuestionType.of(question).name,
       });
     }
     _set(_state.copyWith(phase: SessionPhase.review));

@@ -557,4 +557,16 @@ void main() {
       contains('relevant excerpts'),
     );
   });
+
+  test('coach feedback names the question type and its target length', () {
+    final req = builder.coachFeedback(
+      question: 'Tell me about a time you led a team.',
+      answer: 'I led a team.',
+      metrics: metrics,
+    );
+    expect(req.userTurn, contains('Question type'));
+    expect(req.userTurn, contains('Behavioural story'));
+    expect(req.userTurn, contains('STAR'));
+    expect(req.userTurn, contains('aim for 90–120 s'));
+  });
 }

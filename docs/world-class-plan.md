@@ -23,7 +23,7 @@ Decisions
 - [x] Quotes are checked against what the user said; a quote the model made up is never shown as theirs.
 - [x] Attempt comparison (first vs latest scored attempt, per dimension).
 - [x] Weakest-skill suggestions across sessions: Home's "Practise next" card names the weakest skill with one tip and lists the lowest-scoring recent questions; one tap starts a Mode 1 attempt at that question.
-- [ ] Classify the question type first, with per-type instructions and word limits.
+- [x] Question type classified (`lib/llm/question_type.dart`): drives the model-answer tactic, tells the coach what a strong answer of that type looks like and the length to aim for, and is reported as a label on `answer_received`.
 - [ ] Try a stronger model for Mode 1 feedback; keep the cheap model for Mode 2.
 
 ## 3. Experience (weeks 4-6)

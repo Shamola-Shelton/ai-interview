@@ -2,6 +2,7 @@
 // ignore_for_file: no_adjacent_strings_in_list
 import 'package:ai_interview/llm/context_budget.dart';
 import 'package:ai_interview/llm/llm_client.dart';
+import 'package:ai_interview/llm/question_type.dart';
 import 'package:ai_interview/session/session_state.dart';
 import 'package:ai_interview/session/speech_metrics.dart';
 
@@ -275,39 +276,12 @@ class PromptBuilder {
   /// the prefix), so a regex miss no longer forces the wrong tactic.
   /// Casual conversation at the start of an interview ("How was your day?").
   /// Answered like a person would, not from the CV.
-  static bool isSmallTalk(String question) {
-    final q = question
-        .toLowerCase()
-        .replaceAll('’', "'")
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-    return RegExp(
-      r'^(?:(?:hi|hello|hey|good (?:morning|afternoon|evening))\W+)?'
-      '(?:how are you(?: doing| today| feeling)?(?: (?:this|today))?'
-      "|how(?:'s| is| was| has) (?:your |the |everything|it going)"
-      '(?:day|morning|afternoon|evening|week|weekend|commute|journey|trip|'
-      'flight|drive|travel|weather)?(?: (?:going|been|so far|today))?'
-      '|how have you been|how was (?:the )?(?:traffic|weather|weekend|trip)'
-      '|did you (?:find (?:us|the (?:place|office|building))|get here|have '
-      '(?:any )?(?:trouble|difficulty)|have a (?:good|nice) (?:day|weekend|'
-      'week|trip|journey))(?: (?:ok|okay|alright|all right|easily|here|today))*'
-      '|have you had a (?:good|nice|busy|long) (?:day|week|weekend|morning)'
-      '|what did you (?:do|get up to) (?:today|this morning|at the weekend|'
-      'over the weekend|last weekend|this weekend)'
-      '|any (?:big |special )?plans (?:for|this) (?:the |this )?(?:weekend|'
-      'evening|week)'
-      '|(?:can|could) i get you (?:a |some )?(?:water|coffee|tea|drink)'
-      "|(?:nice|lovely|terrible|awful) weather(?: today)?|i hope you're well)"
-      r'\W*$',
-    ).hasMatch(q);
-  }
+  static bool isSmallTalk(String question) =>
+      QuestionType.of(question) == QuestionType.smallTalk;
 
-  static const _storyPattern =
-      r'\b(tell (me|us) about a time|describe a (time|situation|challenge|conflict|project|problem)|give (me |us )?(an |a )?example|share an experience|when have you|explain a time|talk about a time)\b';
-  static const _setbackPattern =
-      r'\b(failed|failure|mistake|regret|criticism|tough feedback|went wrong|setback)\b';
-  static const _growthPattern =
-      r'\b(weakness|weaknesses|area for improvement|struggle with|improve on)\b';
+  static const _storyPattern = QuestionType.storyPattern;
+  static const _setbackPattern = QuestionType.setbackPattern;
+  static const _growthPattern = QuestionType.growthPattern;
 
   /// A question asking for a time things went wrong. CVs rarely contain one,
   /// so models invent one unless told how to answer without it.
@@ -326,21 +300,13 @@ class PromptBuilder {
   ).hasMatch(stories);
 
   static String questionStrategy(String question) {
-    final q = question.toLowerCase().trim();
-    bool has(String pattern) => RegExp(pattern).hasMatch(q);
-
-    final intro = has(
-      r'\b(tell me about yourself|introduce yourself|walk me through your (resume|cv|background)|who are you)\b',
-    );
-    final story = has(_storyPattern);
-    final setback = has(_setbackPattern);
-    final growth = has(_growthPattern);
-    final fit = has(
-      r'\b(why (us|this role|this company|this job|should we hire you|do you want to work|are you leaving|are you looking)|what attracts you)\b',
-    );
-    final technical = has(
-      r'\b(how (do|would|should|can) you|what is (the difference|your approach|your process)|design|architect|debug|scale|optimi[sz]e|trade-?off|compare|explain)\b',
-    );
+    final type = QuestionType.of(question);
+    final intro = type == QuestionType.introduction;
+    final setback = type == QuestionType.setback;
+    final growth = type == QuestionType.growth;
+    final fit = type == QuestionType.fit;
+    final story = type == QuestionType.behavioural;
+    final technical = type == QuestionType.technical;
 
     if (intro) {
       return 'Question tactic (Introduction): Use a crisp Present -> Past -> '
@@ -348,7 +314,7 @@ class PromptBuilder {
           'highlight 1–2 concrete proof points from the candidate materials '
           'that match this role, and connect directly to why you want this job.';
     }
-    if ((story && setback) || (setback && !growth)) {
+    if (setback) {
       return 'Question tactic (Setback Story): Tell ONE real story '
           'behaviourally. Name what went wrong and your part in it plainly, '
           'what you did to fix it, and the specific change in how you work '
@@ -654,6 +620,14 @@ class PromptBuilder {
     );
   }
 
+  /// The question type for the coach: what to judge structure against.
+  static String _typeLine(String question) {
+    final type = QuestionType.of(question);
+    return 'Question type (a keyword guess; judge by the real type if it is '
+        'clearly different): ${type.label}. A strong answer gives '
+        '${type.judgeBy}.\n\n';
+  }
+
   /// Mode 1: feedback on the candidate's own answer, in labelled lines that
   /// `CoachFeedback.parse` turns into scores, quotes and a rewrite.
   LlmRequest coachFeedback({
@@ -669,6 +643,7 @@ class PromptBuilder {
         'Interview question: "${question.trim()}"\n\n'
         'My answer (transcript):\n"""\n${answer.trim()}\n"""\n\n'
         'Measured on-device: ${metrics.describe()}.\n'
+        '${_typeLine(question)}'
         '${previousAnswer == null ? '' : 'My previous attempt at this question:\n"""\n${previousAnswer.trim()}\n"""\n\n'}'
         'Reply in exactly these lines, plain text, at most 320 words. Start '
         'every item on a new line with its label and nothing before it:\n'
@@ -681,7 +656,7 @@ class PromptBuilder {
         'Relevance: N/10 then one sentence: how well it answers THIS '
         'question and fits the job description\n'
         'Delivery: N/10 then one sentence using the measured numbers: length '
-        '(aim for 60–120 s), pace (about 120–160 words/min) and filler '
+        '(aim for ${QuestionType.of(question).lengthHint}), pace (about 120–160 words/min) and filler '
         'words\n'
         'Quote: "words copied exactly from my transcript, at most 15" -> what '
         'that phrase did for or against the answer\n'
