@@ -102,9 +102,22 @@ Plan monthlyPlan({String price = r'$6.99', double raw = 6.99}) => Plan(
   currencyCode: 'USD',
 );
 
-Plan yearlyPlan({String price = r'$59.99', double raw = 59.99}) => Plan(
+Plan yearlyPlan({
+  String price = r'$59.99',
+  double raw = 59.99,
+  int? trialDays,
+}) => Plan(
   productId: yearlyProductId,
   period: PlanPeriod.yearly,
+  price: price,
+  rawPrice: raw,
+  currencyCode: 'USD',
+  trialDays: trialDays,
+);
+
+Plan sprintPlan({String price = r'$14.99', double raw = 14.99}) => Plan(
+  productId: sprintProductId,
+  period: PlanPeriod.sprint,
   price: price,
   rawPrice: raw,
   currencyCode: 'USD',

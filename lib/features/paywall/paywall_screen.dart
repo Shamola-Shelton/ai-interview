@@ -145,6 +145,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     final plans = _plans;
     final monthly = _plan(PlanPeriod.monthly);
     final yearly = _plan(PlanPeriod.yearly);
+    final sprint = _plan(PlanPeriod.sprint);
     final savings = (monthly != null && yearly != null)
         ? yearlySavings(monthly, yearly)
         : null;
@@ -217,9 +218,12 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                 key: const Key('plan_yearly'),
                 title: 'Yearly',
                 price: '${yearly.price} / year',
-                detail: monthly == null
-                    ? null
-                    : 'That is about ${_perMonth(yearly)} a month',
+                detail: _withTrial(
+                  yearly,
+                  monthly == null
+                      ? null
+                      : 'That is about ${_perMonth(yearly)} a month',
+                ),
                 badge: savings == null
                     ? 'Best value'
                     : 'Save ${(savings * 100).round()}%',
@@ -231,8 +235,19 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                 key: const Key('plan_monthly'),
                 title: 'Monthly',
                 price: '${monthly.price} / month',
+                detail: _withTrial(monthly, null),
                 selected: _selected == PlanPeriod.monthly,
                 onTap: () => setState(() => _selected = PlanPeriod.monthly),
+              ),
+            if (sprint != null)
+              _PlanCard(
+                key: const Key('plan_sprint'),
+                title: 'Interview sprint',
+                price: '${sprint.price} for 30 days',
+                detail: 'Paid once, does not renew. For the month before an '
+                    'interview.',
+                selected: _selected == PlanPeriod.sprint,
+                onTap: () => setState(() => _selected = PlanPeriod.sprint),
               ),
           ],
           if (_message != null)
@@ -256,12 +271,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                     dimension: 20,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : Text(
-                    selected == null
-                        ? 'Subscribe'
-                        : 'Subscribe for ${selected.price} / '
-                              '${selected.period == PlanPeriod.yearly ? 'year' : 'month'}',
-                  ),
+                : Text(selected == null ? 'Subscribe' : buyLabel(selected)),
           ),
           const SizedBox(height: 4),
           TextButton(
@@ -300,6 +310,22 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
         ],
       ),
     );
+  }
+
+  /// What the main button says for [plan].
+  static String buyLabel(Plan plan) => switch (plan) {
+    Plan(period: PlanPeriod.sprint) => 'Get 30 days for ${plan.price}',
+    Plan(trialDays: final days?) => 'Start $days-day free trial',
+    Plan(period: PlanPeriod.yearly) => 'Subscribe for ${plan.price} / year',
+    _ => 'Subscribe for ${plan.price} / month',
+  };
+
+  /// The plan's detail line, with its free trial first when it has one.
+  static String? _withTrial(Plan plan, String? detail) {
+    final days = plan.trialDays;
+    if (days == null) return detail;
+    final trial = '$days days free, then ${plan.price}';
+    return detail == null ? trial : '$trial. $detail';
   }
 
   /// "$5.83" for a yearly plan, formatted like the store's own price.

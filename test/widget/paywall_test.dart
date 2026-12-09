@@ -71,6 +71,34 @@ void main() {
     expect(find.text(r'Subscribe for $6.99 / month'), findsOneWidget);
   });
 
+  testWidgets('the 30-day sprint is offered as a one-off pass', (
+    tester,
+  ) async {
+    final r = await open(
+      tester,
+      billing: FakeBilling(plans: [yearlyPlan(), monthlyPlan(), sprintPlan()]),
+    );
+    expect(find.text(r'$14.99 for 30 days'), findsOneWidget);
+    expect(find.textContaining('does not renew'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('plan_sprint')));
+    await tester.pump();
+    expect(find.text(r'Get 30 days for $14.99'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('subscribe')));
+    await tester.pump();
+    expect(r.billing.bought.single.productId, sprintProductId);
+  });
+
+  testWidgets('a free trial is said up front, with the price after it', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      billing: FakeBilling(plans: [yearlyPlan(trialDays: 7), monthlyPlan()]),
+    );
+    expect(find.text('Start 7-day free trial'), findsOneWidget);
+    expect(find.textContaining(r'7 days free, then $59.99'), findsOneWidget);
+  });
+
   testWidgets('subscribing starts the purchase of the chosen plan', (
     tester,
   ) async {

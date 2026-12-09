@@ -32,7 +32,7 @@ abstract final class Events {
   /// The paywall closed. Parameters: premium (1 if the user is now premium).
   static const paywallClosed = 'paywall_closed';
 
-  /// A purchase was confirmed. Parameters: plan (monthly, yearly).
+  /// A purchase was confirmed. Parameters: plan (monthly, yearly, sprint).
   static const subscribed = 'subscribed';
 
   // Health and guidance.

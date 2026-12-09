@@ -33,6 +33,9 @@ class Entitlement {
   bool get exhausted => !premium && freeSecondsLeft <= 0;
 
   bool get yearly => (productId ?? '').contains('yearly');
+
+  /// The 30-day pass, which does not renew.
+  bool get sprint => (productId ?? '').contains('sprint');
 }
 
 /// "4:05" for 245 seconds.

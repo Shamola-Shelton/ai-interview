@@ -49,8 +49,10 @@
     "MIN_BUILD_ANDROID": "0",
     "MIN_BUILD_IOS": "0",
     "PLAY_PACKAGE_NAME": "com.shelnova.aiinterview",
-    "PLAY_PRODUCT_IDS": "premium_monthly,premium_yearly",
-    // The same two product ids are used in the App Store.
+    // premium_sprint is a subscription with one 30-day prepaid base plan (no
+    // renewal); Google reports it like the others. Not sold on the App Store.
+    "PLAY_PRODUCT_IDS": "premium_monthly,premium_yearly,premium_sprint",
+    // The App Store uses premium_monthly and premium_yearly.
     "APPLE_BUNDLE_ID": "com.shelnova.aiinterview"
   }
 }

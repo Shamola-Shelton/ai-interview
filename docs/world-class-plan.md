@@ -41,8 +41,8 @@ Decisions
 - [ ] Set up the alert rules (Grafana or an hourly cron) once deployed; needs a Cloudflare API token.
 
 ## 5. Revenue (weeks 5-7, paywall kept)
-- [ ] Annual and 30-day sprint plans, optional trial, alongside monthly.
-- [ ] Finish Play billing, release keystore, iOS setup.
+- [x] Annual (existing) and a 30-day "interview sprint" pass (Play prepaid plan, `premium_sprint`), alongside monthly; free trials shown with the price after them when an offer has one. Paywall unchanged otherwise.
+- [ ] Console work only you can do: create the products and the optional trial offer (`docs/play-billing-setup.md`), create the release keystore and upload, App Store setup (`docs/ios-codemagic-setup.md`). The code for all three is in place.
 
 ## 6. Reach (week 8+)
 - [ ] Languages (Spanish, Portuguese, French, Hindi), role packs, share cards, coach and university channel.

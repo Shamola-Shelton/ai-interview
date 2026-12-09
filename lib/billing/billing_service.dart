@@ -5,12 +5,53 @@ import 'package:ai_interview/billing/entitlement.dart';
 import 'package:ai_interview/billing/usage_client.dart';
 import 'package:ai_interview/llm/llm_client.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 
 /// Subscription product ids, as created in Google Play Console.
 const monthlyProductId = 'premium_monthly';
 const yearlyProductId = 'premium_yearly';
 
-enum PlanPeriod { monthly, yearly }
+/// 30 days of premium that does not renew: a Play subscription with one
+/// prepaid base plan, so the server checks it like the others.
+const sprintProductId = 'premium_sprint';
+
+const allProductIds = {monthlyProductId, yearlyProductId, sprintProductId};
+
+enum PlanPeriod {
+  monthly,
+  yearly,
+
+  /// 30 days before an interview, paid once, no renewal.
+  sprint;
+
+  static PlanPeriod ofProduct(String productId) => switch (productId) {
+    yearlyProductId => yearly,
+    sprintProductId => sprint,
+    _ => monthly,
+  };
+
+  /// Order on the paywall: best value first, the one-off pass last.
+  int get rank => switch (this) {
+    yearly => 0,
+    monthly => 1,
+    sprint => 2,
+  };
+}
+
+/// One price phase of a store offer: what is charged and for how long
+/// (ISO 8601, e.g. "P1W").
+typedef PricePhase = ({int priceMicros, String billingPeriod});
+
+/// Days of free trial an offer starts with, or null when it has none.
+int? trialDays(List<PricePhase> phases) {
+  if (phases.isEmpty || phases.first.priceMicros != 0) return null;
+  final m = RegExp(r'^P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?$')
+      .firstMatch(phases.first.billingPeriod);
+  if (m == null) return null;
+  int part(int i) => int.tryParse(m.group(i) ?? '') ?? 0;
+  final days = part(1) * 365 + part(2) * 30 + part(3) * 7 + part(4);
+  return days > 0 ? days : null;
+}
 
 /// One thing the user can buy, with the price Google Play shows for their
 /// country and currency.
@@ -22,6 +63,7 @@ class Plan {
     required this.rawPrice,
     required this.currencyCode,
     this.details,
+    this.trialDays,
   });
 
   final String productId;
@@ -34,6 +76,10 @@ class Plan {
 
   /// The store's own object, needed to start the purchase.
   final ProductDetails? details;
+
+  /// Free days before the first charge, when the store offers a trial this
+  /// user is eligible for.
+  final int? trialDays;
 }
 
 /// Share of the monthly price saved by paying yearly (0.30 for 30%), or
@@ -118,24 +164,56 @@ class StoreBillingService implements BillingService {
   @override
   Future<List<Plan>> loadPlans() async {
     if (!await _store.isAvailable()) return const [];
-    final response = await _store.queryProductDetails({
-      monthlyProductId,
-      yearlyProductId,
-    });
-    final plans = [
-      for (final d in response.productDetails)
-        Plan(
-          productId: d.id,
-          period: d.id == yearlyProductId
-              ? PlanPeriod.yearly
-              : PlanPeriod.monthly,
-          price: d.price,
-          rawPrice: d.rawPrice,
-          currencyCode: d.currencyCode,
-          details: d,
-        ),
-    ];
-    return plans..sort((a, b) => b.period.index.compareTo(a.period.index));
+    final response = await _store.queryProductDetails(allProductIds);
+    // Google lists a subscription once per offer: keep one per product,
+    // preferring an offer with a free trial (Google only lists offers this
+    // user is eligible for), then the plain base plan.
+    final byProduct = <String, Plan>{};
+    for (final d in response.productDetails) {
+      final offer = _offerOf(d);
+      final plan = Plan(
+        productId: d.id,
+        period: PlanPeriod.ofProduct(d.id),
+        price: offer?.price ?? d.price,
+        rawPrice: offer?.rawPrice ?? d.rawPrice,
+        currencyCode: d.currencyCode,
+        details: d,
+        trialDays: offer?.trialDays,
+      );
+      final seen = byProduct[d.id];
+      if (seen == null ||
+          (plan.trialDays != null && seen.trialDays == null) ||
+          (seen.trialDays == null && offer?.basePlan == true)) {
+        byProduct[d.id] = plan;
+      }
+    }
+    return byProduct.values.toList()
+      ..sort((a, b) => a.period.rank.compareTo(b.period.rank));
+  }
+
+  /// Google Play offer details: the recurring price (after any trial) and
+  /// the trial length. Null on the App Store.
+  static ({String price, double rawPrice, int? trialDays, bool basePlan})?
+  _offerOf(ProductDetails d) {
+    if (d is! GooglePlayProductDetails) return null;
+    final index = d.subscriptionIndex;
+    final offers = d.productDetails.subscriptionOfferDetails;
+    if (index == null || offers == null || index >= offers.length) {
+      return null;
+    }
+    final offer = offers[index];
+    final phases = offer.pricingPhases;
+    if (phases.isEmpty) return null;
+    final recurring = phases.last;
+    return (
+      price: recurring.formattedPrice,
+      rawPrice: recurring.priceAmountMicros / 1e6,
+      trialDays: trialDays([
+        for (final p in phases)
+          (priceMicros: p.priceAmountMicros, billingPeriod: p.billingPeriod),
+      ]),
+      basePlan: offer.offerId == null,
+    );
   }
 
   @override

@@ -38,7 +38,7 @@ Release builds are signed with the debug key, which Google Play rejects.
    which cannot change later) and upload the `.aab` to **Internal testing**.
    Add yourself and anyone testing under **License testing**.
 
-## 2. The two subscriptions
+## 2. The subscriptions
 
 Play Console > your app > **Monetize with Play > Products > Subscriptions**.
 
@@ -46,9 +46,17 @@ Play Console > your app > **Monetize with Play > Products > Subscriptions**.
 |---|---|---|---|
 | `premium_monthly` | `monthly` | every 1 month, auto-renewing | USD 6.99 |
 | `premium_yearly` | `yearly` | every 1 year, auto-renewing | your choice (see below) |
+| `premium_sprint` (optional) | `sprint` | **prepaid**, 1 month, no renewal | e.g. USD 14.99 |
 
 - Use exactly these product ids; the app and the Worker look for them.
-- No free trial and no introductory offer.
+- **Interview sprint** (optional): a subscription whose only base plan is
+  *Prepaid* for 1 month. It is paid once and does not renew; the paywall
+  shows it as "Interview sprint, paid once, does not renew" when it exists.
+  Leave it out and the paywall simply does not show it.
+- **Free trial** (optional): add an offer to the yearly (or monthly) base
+  plan with a free phase, e.g. 7 days, eligibility "New customers". The
+  paywall then says "Start 7-day free trial" and "7 days free, then
+  <price>". Google only offers it to people who have not had it before.
 - **Yearly price:** the app shows whatever you set and works out the saving
   itself. USD 59.99 (about 28% off) is a reasonable start; USD 69.99 is about
   17% off.

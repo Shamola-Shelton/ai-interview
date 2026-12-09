@@ -23,6 +23,7 @@ dependencies:
   go_router: ^18.1.4
   http: ^1.6.0
   in_app_purchase: ^3.3.1
+  in_app_purchase_android: ^0.5.5
   package_info_plus: ^10.2.2
   path_provider: ^2.1.6
   pdfrx: ^2.12.0

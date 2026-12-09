@@ -59,7 +59,7 @@ export function parseConfig(env: {
   const json = env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON?.trim();
   const packageName = env.PLAY_PACKAGE_NAME?.trim();
   if (!json || !packageName) return null;
-  const productIds = (env.PLAY_PRODUCT_IDS ?? 'premium_monthly,premium_yearly')
+  const productIds = (env.PLAY_PRODUCT_IDS ?? 'premium_monthly,premium_yearly,premium_sprint')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);

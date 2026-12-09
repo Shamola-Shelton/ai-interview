@@ -18,7 +18,7 @@ that each one is valid for Firebase and described here.
 | **First value**: got an answer or feedback | `answer_received` | `mode`, `kind` (answer, refined, feedback), `grounded`, `qtype` (question type label, e.g. `behavioural`) |
 | Saw the paywall | `paywall_shown` | `reason`: manual, limit |
 | Left the paywall | `paywall_closed` | `premium`: 1 if now premium |
-| Subscribed | `subscribed` | `plan`: monthly, yearly |
+| Subscribed | `subscribed` | `plan`: monthly, yearly, sprint |
 
 In Firebase, build the funnel from these events in this order. "First value" is
 the first `answer_received` for a user. Week-4 return needs no event: use

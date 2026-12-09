@@ -44,7 +44,11 @@ final billingServiceProvider = Provider<BillingService>((ref) {
       ref.read(entitlementProvider.notifier).apply(entitlement);
       if (event.kind == BillingEventKind.purchased) {
         ref.read(telemetryProvider).event(Events.subscribed, {
-          'plan': entitlement.yearly ? 'yearly' : 'monthly',
+          'plan': entitlement.sprint
+              ? 'sprint'
+              : entitlement.yearly
+              ? 'yearly'
+              : 'monthly',
         });
       }
     }
