@@ -54,7 +54,7 @@ class PrivacyScreen extends StatelessWidget {
                   'back. It does not store or log what you send. It knows '
                   'this install only by a random ID, used to apply a fair '
                   'daily limit; no account, name or email is needed. '
-                  'The service uses the providers\' paid APIs, whose terms '
+                  "The service uses the providers' paid APIs, whose terms "
                   'do not let them use your text to improve their models; '
                   'they may keep it for a limited time to detect abuse.',
                 ),
