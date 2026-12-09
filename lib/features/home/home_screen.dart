@@ -10,6 +10,7 @@ import 'package:ai_interview/features/history/history_screen.dart';
 import 'package:ai_interview/features/home/getting_started_card.dart';
 import 'package:ai_interview/features/home/practise_again_card.dart';
 import 'package:ai_interview/features/home/progress_card.dart';
+import 'package:ai_interview/features/home/question_packs_card.dart';
 import 'package:ai_interview/features/paywall/paywall_screen.dart';
 import 'package:ai_interview/features/practice_setup/practice_setup_screen.dart';
 import 'package:ai_interview/llm/context_budget.dart';
@@ -72,6 +73,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ProgressCard(),
                   PractiseAgainCard(),
                   GettingStartedCard(),
+                  QuestionPacksCard(mode: PracticeMode.coach),
                   _AllowanceCard(),
                 ],
               ),
@@ -86,7 +88,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 key: Key('launchpad_model'),
                 mode: PracticeMode.model,
                 embedded: true,
-                headerWidgets: [ProgressCard(), GettingStartedCard(), _AllowanceCard()],
+                headerWidgets: [
+                  ProgressCard(),
+                  GettingStartedCard(),
+                  QuestionPacksCard(mode: PracticeMode.model),
+                  _AllowanceCard(),
+                ],
               ),
             ),
           ],

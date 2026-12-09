@@ -1,6 +1,8 @@
 import 'package:ai_interview/audio/mic_permission.dart';
 import 'package:ai_interview/features/home/practise_again_card.dart';
 import 'package:ai_interview/features/home/progress_card.dart';
+import 'package:ai_interview/features/home/question_packs_card.dart';
+import 'package:ai_interview/session/session_state.dart';
 import 'package:ai_interview/storage/app_settings.dart';
 import 'package:ai_interview/storage/database.dart';
 import 'package:ai_interview/storage/providers.dart';
@@ -155,5 +157,38 @@ void main() {
   testWidgets('nothing to suggest before any coach scores', (tester) async {
     await pump(tester);
     expect(find.byKey(const Key('practiseAgainCard')), findsNothing);
+  });
+
+  testWidgets('question packs open on the pack for the target role', (
+    tester,
+  ) async {
+    await save(
+      AppSettings(rehearsalAcknowledged: true, activeProfileId: profileId),
+    );
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: (_, _) => null,
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          micPermissionCheckProvider.overrideWithValue(() async => false),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: QuestionPacksCard(mode: PracticeMode.model)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Backend Engineer'), findsOneWidget);
+    await tester.tap(find.text('Question packs'));
+    await tester.pumpAndSettle();
+    // The role's pack is open first.
+    expect(
+      find.text('Walk me through the most complex system you have built.'),
+      findsOneWidget,
+    );
   });
 }
