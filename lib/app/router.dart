@@ -93,6 +93,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: Routes.liveSession,
+        // `extra` is lost when the OS restores the app or the route is
+        // reopened without it; go home instead of crashing on a null check.
+        redirect: (_, s) => s.extra is SessionConfig ? null : Routes.home,
         builder: (_, s) => LiveSessionScreen(config: s.extra! as SessionConfig),
       ),
       GoRoute(
